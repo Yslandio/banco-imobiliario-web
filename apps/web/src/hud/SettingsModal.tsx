@@ -1,9 +1,18 @@
+import type { VictoryMode } from '@bi/engine';
 import { useGameStore } from '../store/gameStore';
+import {
+  CASH_PRESETS,
+  MATCH_PRESETS,
+  TURN_PRESETS,
+  VICTORY_MODES,
+  useSetupPrefs,
+} from '../store/setupPrefs';
 
 // ---------------------------------------------------------------------------
-// Página de configurações (modal): concentra todas as preferências do jogo.
-// Aberta pela tela inicial; o som também pode ser alternado durante a partida
-// (botão no HUD), mas qualidade gráfica e animações são definidas antes.
+// Página de configurações (modal): concentra as opções de partida (valor
+// inicial, duração, tempo por turno, condições de vitória — persistem em
+// localStorage) e as preferências de apresentação (som, qualidade, animações).
+// O som também pode ser alternado durante a partida (botão no HUD).
 // ---------------------------------------------------------------------------
 
 function SettingRow({
@@ -66,6 +75,42 @@ function Segment({
   );
 }
 
+/** Linha de chips selecionáveis com quebra de linha (presets de partida). */
+function PresetChips({
+  options,
+  isActive,
+  onSelect,
+  accent,
+}: {
+  options: { id: string; label: string; title?: string }[];
+  isActive: (id: string) => boolean;
+  onSelect: (id: string) => void;
+  accent: string;
+}) {
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {options.map((opt) => {
+        const active = isActive(opt.id);
+        return (
+          <button
+            key={opt.id}
+            className="flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-bold transition"
+            style={
+              active
+                ? { background: accent, color: 'white', boxShadow: '0 2px 0 rgba(0,0,0,.25)' }
+                : { background: 'var(--paper)', color: 'var(--ink-soft)', border: '2px solid var(--edge)' }
+            }
+            onClick={() => onSelect(opt.id)}
+            title={opt.title}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function SettingsModal({ onClose }: { onClose: () => void }) {
   const quality = useGameStore((s) => s.quality);
   const setQuality = useGameStore((s) => s.setQuality);
@@ -73,16 +118,92 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   const setMuted = useGameStore((s) => s.setMuted);
   const skip = useGameStore((s) => s.skipAnimations);
   const setSkipAnimations = useGameStore((s) => s.setSkipAnimations);
+  const prefs = useSetupPrefs();
 
   return (
     <div className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
       <div
-        className="panel-game max-h-[85vh] w-full max-w-md overflow-y-auto p-5"
+        className="panel-game max-h-[85vh] w-full max-w-lg overflow-y-auto p-5"
         style={{ color: 'var(--ink)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="font-display text-xl font-black">⚙️ Configurações</h2>
-        <div className="mt-3 space-y-2">
+
+        {/* Opções de partida: valem para a próxima partida e persistem. */}
+        <div className="mt-4">
+          <div className="hud-label">Partida</div>
+
+          <div className="mt-2 rounded-2xl p-3" style={{ background: 'var(--paper-dark)' }}>
+            <div className="text-sm font-extrabold" style={{ color: 'var(--ink)' }}>💰 Valor inicial</div>
+            <PresetChips
+              options={CASH_PRESETS.map((p) => ({ id: String(p.cash), label: p.label, title: p.hint }))}
+              isActive={(id) => prefs.startingCash === Number(id)}
+              onSelect={(id) => prefs.update({ startingCash: Number(id) })}
+              accent="var(--emerald)"
+            />
+            <p className="mt-1 text-[11px] font-bold" style={{ color: 'var(--ink-faint)' }}>
+              {CASH_PRESETS.find((p) => p.cash === prefs.startingCash)?.hint}
+            </p>
+          </div>
+
+          <div className="mt-2 rounded-2xl p-3" style={{ background: 'var(--paper-dark)' }}>
+            <div className="text-sm font-extrabold" style={{ color: 'var(--ink)' }}>⏳ Duração da partida</div>
+            <PresetChips
+              options={MATCH_PRESETS.map((p) => ({
+                id: String(p.secs),
+                label: p.label,
+                title: p.secs > 0 ? 'Ao fim, a maior fortuna vence' : 'Sem limite de tempo',
+              }))}
+              isActive={(id) => prefs.matchSeconds === Number(id)}
+              onSelect={(id) => prefs.update({ matchSeconds: Number(id) })}
+              accent="var(--orange)"
+            />
+            <p className="mt-1 text-[11px] font-bold" style={{ color: 'var(--ink-faint)' }}>
+              {prefs.matchSeconds > 0
+                ? 'ao fim do tempo, a maior fortuna (dinheiro + bens) vence'
+                : 'partida livre até restar um jogador'}
+            </p>
+          </div>
+
+          <div className="mt-2 rounded-2xl p-3" style={{ background: 'var(--paper-dark)' }}>
+            <div className="text-sm font-extrabold" style={{ color: 'var(--ink)' }}>🔄 Tempo por turno</div>
+            <PresetChips
+              options={TURN_PRESETS.map((p) => ({ id: String(p.secs), label: p.label }))}
+              isActive={(id) => prefs.turnSeconds === Number(id)}
+              onSelect={(id) => prefs.update({ turnSeconds: Number(id) })}
+              accent="var(--sky)"
+            />
+            <p className="mt-1 text-[11px] font-bold" style={{ color: 'var(--ink-faint)' }}>
+              {prefs.turnSeconds > 0
+                ? `⏱️ ${prefs.turnSeconds}s por turno — ao zerar, jogamos por você`
+                : 'sem pressa: o turno só termina quando você quiser'}
+            </p>
+          </div>
+
+          <div className="mt-2 rounded-2xl p-3" style={{ background: 'var(--paper-dark)' }}>
+            <div className="text-sm font-extrabold" style={{ color: 'var(--ink)' }}>🏆 Condições de vitória</div>
+            <p className="text-[11px] font-bold" style={{ color: 'var(--ink-faint)' }}>
+              combine as que quiser
+            </p>
+            <PresetChips
+              options={VICTORY_MODES.map((m) => ({ id: m.id, label: `${m.emoji} ${m.label}`, title: m.hint }))}
+              isActive={(id) => prefs.victoryModes.includes(id as VictoryMode)}
+              onSelect={(id) => prefs.toggleVictoryMode(id as VictoryMode)}
+              accent="var(--emerald)"
+            />
+            <p className="mt-1 text-[11px] font-bold" style={{ color: 'var(--ink-faint)' }}>
+              {prefs.victoryModes
+                .map((m) => VICTORY_MODES.find((v) => v.id === m)?.hint)
+                .filter(Boolean)
+                .join(' ')}
+            </p>
+          </div>
+        </div>
+
+        {/* Preferências técnicas */}
+        <div className="mt-4">
+          <div className="hud-label">Apresentação</div>
+        <div className="mt-2 space-y-2">
           <SettingRow
             icon={muted ? '🔇' : '🔊'}
             title="Som"
@@ -130,6 +251,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               onSelect={(id) => setSkipAnimations(id === 'on')}
             />
           </SettingRow>
+        </div>
         </div>
 
         <p className="mt-3 text-center text-[11px] font-bold" style={{ color: 'var(--ink-faint)' }}>

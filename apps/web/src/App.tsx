@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import type { BotPersonality, PlayerSetup, VictoryMode } from '@bi/engine';
+import type { BotPersonality, PlayerSetup } from '@bi/engine';
 import { BoardScene } from './scene/BoardScene';
 import { HUD } from './hud/HUD';
 import { RulesModal } from './hud/RulesModal';
 import { SettingsModal } from './hud/SettingsModal';
 import { useTurnDriver } from './hooks/useTurnDriver';
 import { PIECE_COLORS, useGameStore } from './store/gameStore';
+import { matchSummary, useSetupPrefs } from './store/setupPrefs';
 
 // ---------------------------------------------------------------------------
 // App: tela de configuração (hotseat + bots) + cena 3D + HUD.
@@ -19,49 +20,6 @@ const PERSONALITIES: { id: BotPersonality; label: string; emoji: string }[] = [
   { id: 'economico', label: 'Econômico', emoji: '🐖' },
 ];
 
-const VICTORY_MODES: { id: VictoryMode; label: string; emoji: string; hint: string }[] = [
-  {
-    id: 'classic',
-    label: 'Clássico',
-    emoji: '👑',
-    hint: 'Vence o último jogador de pé (ou a maior fortuna se o tempo acabar).',
-  },
-  {
-    id: 'three_groups',
-    label: 'Impérios',
-    emoji: '🏰',
-    hint: 'Vence na hora quem completar 3 grupos de terrenos.',
-  },
-  {
-    id: 'all_companies',
-    label: 'Mogno',
-    emoji: '🏢',
-    hint: 'Vence na hora quem comprar todas as companhias.',
-  },
-];
-
-/** Presets de duração: minutos de relógio real (0 = sem limite). */
-const MATCH_PRESETS: { secs: number; label: string }[] = [
-  { secs: 0, label: 'Livre' },
-  { secs: 30 * 60, label: 'Rápida · 30 min' },
-  { secs: 15 * 60, label: 'Relâmpago · 15 min' },
-];
-
-/** Presets de valor inicial (em milhares; exibição em milhões). */
-const CASH_PRESETS: { cash: number; label: string; hint: string }[] = [
-  { cash: 500, label: 'Curta · $500 mil', hint: 'dinheiro escasso — partidas curtas e decisivas' },
-  { cash: 1500, label: 'Padrão · $1,5 mi', hint: 'o saldo clássico do Banco Imobiliário' },
-  { cash: 3000, label: 'Ampla · $3 mi', hint: 'mais folga para investir em imóveis' },
-  { cash: 5000, label: 'Ricos · $5 mi', hint: 'todas as fortunas de largada — jogo de impérios' },
-];
-
-/** Presets de tempo por turno (0 = turno sem limite). */
-const TURN_PRESETS: { secs: number; label: string }[] = [
-  { secs: 0, label: 'Sem limite' },
-  { secs: 30, label: '30s' },
-  { secs: 45, label: '45s' },
-  { secs: 90, label: '90s' },
-];
 
 function SetupScreen() {
   const newGame = useGameStore((s) => s.newGame);
@@ -74,19 +32,9 @@ function SetupScreen() {
     'comprador',
     'comprador',
   ]);
-  const [matchSeconds, setMatchSeconds] = useState(0);
-  const [turnSeconds, setTurnSeconds] = useState(45);
-  const [startingCash, setStartingCash] = useState(1500);
-  const [victoryModes, setVictoryModes] = useState<VictoryMode[]>(['classic']);
+  const prefs = useSetupPrefs();
   const [rulesOpen, setRulesOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-
-  const toggleMode = (id: VictoryMode) => {
-    setVictoryModes((prev) => {
-      const next = prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id];
-      return next.length > 0 ? next : prev; // ao menos uma condição
-    });
-  };
 
   const start = () => {
     const setup: PlayerSetup[] = Array.from({ length: count }, (_, i) => ({
@@ -96,10 +44,10 @@ function SetupScreen() {
       personality: seeds[i] ? personalities[i] : undefined,
     }));
     newGame(setup, undefined, {
-      matchSeconds,
-      turnSeconds,
-      victoryModes,
-      startingCash,
+      matchSeconds: prefs.matchSeconds,
+      turnSeconds: prefs.turnSeconds,
+      victoryModes: prefs.victoryModes,
+      startingCash: prefs.startingCash,
     });
   };
 
@@ -221,139 +169,34 @@ function SetupScreen() {
           </div>
         )}
 
-        <div className="mb-4">
-          <label className="hud-label">Valor inicial de cada jogador</label>
-          <div className="mt-1 flex flex-wrap gap-1">
-            {CASH_PRESETS.map((preset) => {
-              const active = startingCash === preset.cash;
-              return (
-                <button
-                  key={preset.cash}
-                  className="flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-bold transition"
-                  style={
-                    active
-                      ? {
-                          background: 'var(--emerald)',
-                          color: 'white',
-                          boxShadow: '0 2px 0 var(--emerald-dark)',
-                        }
-                      : { background: 'var(--paper-dark)', color: 'var(--ink-soft)' }
-                  }
-                  onClick={() => setStartingCash(preset.cash)}
-                  title={preset.hint}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
+        {/* Resumo das opções de partida (editáveis em Configurações); as
+            preferências persistem entre partidas via localStorage. */}
+        <button
+          className="mb-4 w-full rounded-2xl p-3 text-left transition"
+          style={{ background: 'var(--paper-dark)', border: '2px solid var(--edge)' }}
+          onClick={() => setSettingsOpen(true)}
+          title="Abrir configurações e alterar as opções da partida"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold uppercase tracking-wide" style={{ color: 'var(--ink-faint)' }}>
+              ⚙️ Opções da partida
+            </span>
+            <span className="text-xs font-bold" style={{ color: 'var(--sky)' }}>
+              alterar →
+            </span>
           </div>
-          <p className="mt-1 text-[11px] font-bold" style={{ color: 'var(--ink-faint)' }}>
-            {CASH_PRESETS.find((p) => p.cash === startingCash)?.hint}
-          </p>
-        </div>
-
-        <div className="mb-4">
-          <label className="hud-label">Duração da partida</label>
-          <div className="mt-1 flex items-center gap-2">
-            <div className="flex flex-1 gap-1">
-              {MATCH_PRESETS.map((preset) => {
-                const active = matchSeconds === preset.secs;
-                return (
-                  <button
-                    key={preset.label}
-                    className="flex-1 rounded-lg py-1.5 text-xs font-bold transition"
-                    style={
-                      active
-                        ? { background: 'var(--orange)', color: 'white', boxShadow: '0 2px 0 #9a4d00' }
-                        : { background: 'var(--paper-dark)', color: 'var(--ink-soft)' }
-                    }
-                    onClick={() => setMatchSeconds(preset.secs)}
-                    title={
-                      preset.secs > 0
-                        ? `Maior fortuna vence quando o relógio chegar a zero (${preset.secs / 60} min)`
-                        : 'Sem limite de tempo — vence o último de pé'
-                    }
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="mt-2 flex flex-wrap gap-1">
+            {matchSummary(prefs).map((chip) => (
+              <span
+                key={chip}
+                className="rounded-full px-2 py-0.5 text-[11px] font-bold"
+                style={{ background: 'var(--paper)', color: 'var(--ink-soft)', border: '1px solid var(--edge)' }}
+              >
+                {chip}
+              </span>
+            ))}
           </div>
-          <p className="mt-1 text-[11px] font-bold" style={{ color: 'var(--ink-faint)' }}>
-            {matchSeconds > 0
-              ? `ao fim, a maior fortuna (dinheiro + bens) vence`
-              : 'partida livre até restar um jogador'}
-          </p>
-        </div>
-
-        <div className="mb-4">
-          <label className="hud-label">Tempo por turno</label>
-          <div className="mt-1 flex gap-1">
-            {TURN_PRESETS.map((preset) => {
-              const active = turnSeconds === preset.secs;
-              return (
-                <button
-                  key={preset.secs}
-                  className="flex-1 rounded-lg py-1.5 text-xs font-bold transition"
-                  style={
-                    active
-                      ? { background: 'var(--sky)', color: 'white', boxShadow: '0 2px 0 #186f8a' }
-                      : { background: 'var(--paper-dark)', color: 'var(--ink-soft)' }
-                  }
-                  onClick={() => setTurnSeconds(preset.secs)}
-                  title={
-                    preset.secs > 0
-                      ? `Ao zerar o tempo, a ação padrão é executada automaticamente`
-                      : 'Pense o quanto quiser em cada turno'
-                  }
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-1 text-[11px] font-bold" style={{ color: 'var(--ink-faint)' }}>
-            {turnSeconds > 0
-              ? `⏱️ ${turnSeconds}s por turno — ao zerar, jogamos por você`
-              : 'sem pressa: o turno só termina quando você quiser'}
-          </p>
-        </div>
-
-        <div className="mb-4">
-          <label className="hud-label">Condições de vitória (combine as que quiser)</label>
-          <div className="mt-1 flex gap-2">
-            {VICTORY_MODES.map((mode) => {
-              const active = victoryModes.includes(mode.id);
-              return (
-                <button
-                  key={mode.id}
-                  className="flex-1 rounded-xl py-2 text-sm font-extrabold transition"
-                  style={
-                    active
-                      ? {
-                          background: 'var(--emerald)',
-                          color: 'white',
-                          boxShadow: '0 3px 0 var(--emerald-dark)',
-                        }
-                      : { background: 'var(--paper-dark)', color: 'var(--ink-soft)' }
-                  }
-                  onClick={() => toggleMode(mode.id)}
-                  title={mode.hint}
-                >
-                  {active ? '✅ ' : ''}
-                  {mode.emoji} {mode.label}
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-1 text-[11px] font-bold" style={{ color: 'var(--ink-faint)' }}>
-            {victoryModes
-              .map((id) => VICTORY_MODES.find((m) => m.id === id)?.hint)
-              .filter(Boolean)
-              .join(' ')}
-          </p>
-        </div>
+        </button>
 
         <button className="btn-game btn-red w-full text-xl" onClick={start}>
           🎮 Começar partida
@@ -370,7 +213,7 @@ function SetupScreen() {
           <button
             className="btn-game btn-paper flex-1"
             onClick={() => setSettingsOpen(true)}
-            title="Som, gráficos e animações"
+            title="Opções da partida, som, gráficos e animações"
           >
             ⚙️ Configurações
           </button>

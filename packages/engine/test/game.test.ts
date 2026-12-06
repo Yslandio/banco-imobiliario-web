@@ -805,6 +805,69 @@ describe('falência e vitória', () => {
     expect(r.state.phase).toBe('finished');
   });
 
+  it('falência para credor: terrenos transferidos SEM construções nem compensação', () => {
+    const seed = findSeed(() => true);
+    const s = createGame(TWO_PLAYERS, { seed });
+    s.ownership[1] = 0; // Ana dona do Leblon, com 2 casas
+    s.buildings[1] = 2;
+    s.bank.houses -= 2;
+    s.players[0]!.cash = 100;
+    // desistência direta exercita a demolição na transferência (sem liquidação prévia)
+    const r = applyAction(s, { type: 'DECLARE_BANKRUPTCY', creditorId: 1 });
+    const bk = r.events.find((e) => e.type === 'bankrupt');
+    expect(bk).toMatchObject({ playerId: 0, creditorId: 1 });
+    // terreno vai para o credor limpo: sem construções, sem compensação
+    expect(r.state.ownership[1]).toBe(1);
+    expect(r.state.buildings[1] ?? 0).toBe(0);
+    expect(r.state.bank.houses).toBe(32); // as 2 casas voltaram ao banco
+    // Beto recebe só o caixa da Ana (100) — nada pelas construções demolidas
+    expect(r.state.players[1]!.cash).toBe(1600);
+  });
+
+  it('falência no meio do turno força stage=end (evita deadlock na camada web)', () => {
+    const seed = findSeed(() => true);
+    const s = createGame(TWO_PLAYERS, { seed });
+    s.turn.stage = 'decision'; // jogador 0 "decidindo" quando desiste
+    const r = applyAction(s, { type: 'DECLARE_BANKRUPTCY', creditorId: 1 });
+    expect(r.state.turn.stage).toBe('end');
+    expect(r.state.players[0]!.bankrupt).toBe(true);
+  });
+
+  it('END_TURN funciona para jogador falido e passa a vez (3 jogadores seguem no jogo)', () => {
+    const THREE: PlayerSetup[] = [
+      ...TWO_PLAYERS,
+      { name: 'Caio', color: '#2a9d8f' },
+    ];
+    const seed = findSeed(() => true);
+    const s = createGame(THREE, { seed });
+    s.turn.stage = 'decision';
+    const bk = applyAction(s, { type: 'DECLARE_BANKRUPTCY', creditorId: 2 });
+    expect(bk.state.turn.stage).toBe('end');
+    // encerrar o turno do falido deve funcionar (não pode lançar player_bankrupt)
+    const r = applyAction(bk.state, { type: 'END_TURN' });
+    expect(r.state.turn.playerId).toBe(1);
+    expect(r.state.turn.stage).toBe('roll');
+    expect(r.state.phase).toBe('playing');
+  });
+
+  it('falência para o banco: terrenos perdem dono (construções demolidas)', () => {
+    const seed = findSeed(() => true);
+    const s = createGame(TWO_PLAYERS, { seed });
+    s.ownership[1] = 0; // Ana dona da 1ª propriedade, com 1 casa
+    s.buildings[1] = 1;
+    s.bank.houses -= 1;
+    s.players[0]!.cash = 0;
+    const [d1, d2] = predictDice(s);
+    s.players[0]!.position = 24 - (d1 + d2); // Imposto de Renda (200), sem ativo líquido
+    const r = applyAction(s, { type: 'ROLL' });
+    expect(r.state.players[0]!.bankrupt).toBe(true);
+    // sem credor: terrenos voltam ao banco, livres (sem dono, sem hipoteca)
+    expect(r.state.ownership[1]).toBeNull();
+    expect(r.state.buildings[1] ?? 0).toBe(0);
+    expect(r.state.mortgages[1]).toBe(false);
+    expect(r.state.bank.houses).toBe(32); // casa devolvida ao banco
+  });
+
   it('liquidação automática: hipotecas cobrem a dívida', () => {
     const seed = findSeed(() => true);
     const s = createGame(TWO_PLAYERS, { seed });

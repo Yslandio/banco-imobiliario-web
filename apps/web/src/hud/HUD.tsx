@@ -80,7 +80,9 @@ function eventText(ev: GameEvent): string {
     case 'liquidation':
       return `🧯 Jogador ${ev.playerId + 1} liquideou bens para pagar dívidas`;
     case 'bankrupt':
-      return `💀 Jogador ${ev.playerId + 1} faliu!`;
+      return ev.creditorId != null
+        ? `💀 Jogador ${ev.playerId + 1} faliu! Terrenos e dinheiro vão para Jogador ${ev.creditorId + 1} (construções demolidas)`
+        : `💀 Jogador ${ev.playerId + 1} faliu! Terrenos voltam ao banco, sem dono`;
     case 'turn_ended':
       return `⏭️ Fim do turno de ${ev.playerId + 1}`;
     case 'game_over': {

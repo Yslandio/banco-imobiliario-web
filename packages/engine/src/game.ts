@@ -334,8 +334,9 @@ function declareBankruptcy(
 
   for (const id of propertyTileIds()) {
     if (state.ownership[id] !== p.id) continue;
-    const tile = getTile(id);
-    // construções voltam ao banco; metade do valor vai para o credor (ou se perde)
+    // construções são demolidas e voltam ao banco SEM compensação: o credor
+    // recebe os terrenos "limpos" (hipotecados se estavam hipotecados); sem
+    // credor, voltam a ser propriedade do banco (livres para compra).
     const b = state.buildings[id] ?? 0;
     if (b > 0) {
       if (b === MAX_BUILDINGS) {
@@ -345,7 +346,6 @@ function declareBankruptcy(
         state.bank.houses += b;
       }
       state.buildings[id] = 0;
-      if (creditor) creditor.cash += Math.round(b * (tile.housePrice ?? 0) * BUILDING_SELL_RATIO);
     }
     if (creditor) {
       // propriedades transferidas com hipoteca mantida (credor pode resgatar depois)
@@ -366,6 +366,13 @@ function declareBankruptcy(
   p.inJail = false;
   p.jailTurns = 0;
   p.bankrupt = true;
+
+  // Se o falido era o jogador da vez, seu turno acabou — força o estágio 'end'
+  // (a falência pode ocorrer no meio de um 'decision' ou 'roll'). Sem isso a
+  // camada web não sabe que precisa encerrar o turno e o jogo trava.
+  if (state.turn.playerId === p.id && state.phase === 'playing') {
+    state.turn.stage = 'end';
+  }
 
   events.push({ type: 'bankrupt', playerId: p.id, creditorId: creditor?.id ?? null });
 
@@ -980,7 +987,9 @@ function handleUnmortgage(state: GameState, events: GameEvent[], tileId: number)
 // ---------------------------------------------------------------------------
 
 function handleEndTurn(state: GameState, events: GameEvent[]): void {
-  const p = assertMyTurn(state);
+  // Nota: NÃO usa assertMyTurn — a falência no meio do próprio turno exige um
+  // END_TURN para a vez passar adiante (o bloco abaixo já pula os falidos).
+  const p = currentPlayer(state);
   assert(state.turn.stage === 'end', 'wrong_stage', 'Resolva a jogada atual antes de encerrar o turno.');
 
   events.push({ type: 'turn_ended', playerId: p.id });

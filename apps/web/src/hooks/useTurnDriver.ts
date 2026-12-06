@@ -42,9 +42,20 @@ export function useTurnDriver(): void {
       return; // aguardando animação dos dados
     }
 
-    // 2) Fila vazia: se é bot, decide a próxima ação.
+    // 2) Fila vazia: se o jogador atual faliu no meio do próprio turno,
+    // encerra o turno automaticamente — sem isso o jogo trava (o loop de
+    // bots também pararia em `p.bankrupt` e o turno nunca passaria adiante).
     const p = currentPlayer(state);
-    if (!p?.isBot || p.bankrupt) return;
+    if (!p) return;
+    if (p.bankrupt) {
+      // O engine já força stage='end' na falência; encerra o turno para a
+      // vez passar ao próximo jogador (handleEndTurn pula os falidos).
+      useGameStore.getState().dispatch({ type: 'END_TURN' });
+      return;
+    }
+
+    // 3) Fila vazia: se é bot, decide a próxima ação.
+    if (!p.isBot) return;
 
     const t = setTimeout(() => {
       const st = useGameStore.getState();

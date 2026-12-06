@@ -1,0 +1,139 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+ * Identidade visual: mesma paleta do tabuleiro 3D (BOARD_THEME em layout.ts)
+ * ------------------------------------------------------------------------ */
+:root {
+  --paper: #fdf8ec; /* face das casas */
+  --paper-dark: #f6e9c8; /* centro do tabuleiro */
+  --edge: #d9cbaa; /* contorno das casas */
+  --ink: #3a3226; /* texto principal */
+  --ink-soft: #6b5d44; /* texto secundário */
+  --emerald: #3f7a68; /* moldura verde-esmeralda */
+  --emerald-dark: #2f5d4f;
+  --green: #2e9e5b;
+  --red: #e0393e;
+  --orange: #f28c28;
+  --sky: #29b6d8;
+  --lilac: #7b2d8b;
+  --steel: #8d99ae;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: 'Baloo 2', Nunito, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  color: var(--ink);
+}
+
+canvas {
+  touch-action: none;
+}
+
+/* Cartão de papel — a mesma "cara" das casas do tabuleiro */
+.panel-game {
+  @apply rounded-3xl backdrop-blur;
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  border: 2px solid var(--edge);
+  box-shadow:
+    0 10px 24px -8px rgba(58, 50, 38, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+/* Botão casual 3D com borda inferior grossa (estilo mobile game) */
+.btn-game {
+  @apply rounded-2xl px-5 py-3 font-bold text-white transition-transform;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  transform: translateY(0);
+}
+.btn-game:active {
+  transform: translateY(3px);
+  filter: brightness(0.94);
+}
+.btn-game:disabled {
+  @apply opacity-40 cursor-not-allowed;
+}
+.btn-game:disabled:active {
+  transform: none;
+  filter: none;
+}
+
+/* Variantes com a paleta do tabuleiro (sombra = tom mais escuro) */
+.btn-green  { background: var(--green);  box-shadow: 0 4px 0 #1f7442, 0 8px 14px -6px rgba(0,0,0,.4); }
+.btn-red    { background: var(--red);    box-shadow: 0 4px 0 #a02328, 0 8px 14px -6px rgba(0,0,0,.4); }
+.btn-orange { background: var(--orange); box-shadow: 0 4px 0 #b5651a, 0 8px 14px -6px rgba(0,0,0,.4); }
+.btn-sky    { background: var(--sky);    box-shadow: 0 4px 0 #1d87a3, 0 8px 14px -6px rgba(0,0,0,.4); }
+.btn-emerald{ background: var(--emerald);box-shadow: 0 4px 0 var(--emerald-dark), 0 8px 14px -6px rgba(0,0,0,.4); }
+.btn-violet { background: var(--lilac);  box-shadow: 0 4px 0 #571f64, 0 8px 14px -6px rgba(0,0,0,.4); }
+.btn-steel  { background: var(--steel);  box-shadow: 0 4px 0 #5c6672, 0 8px 14px -6px rgba(0,0,0,.4); }
+.btn-paper  { background: var(--paper-dark); color: var(--ink-soft); box-shadow: 0 4px 0 var(--edge), 0 8px 14px -6px rgba(0,0,0,.25); text-shadow: none; }
+
+.btn-game:active.btn-green, .btn-game:active.btn-red, .btn-game:active.btn-orange,
+.btn-game:active.btn-sky, .btn-game:active.btn-emerald, .btn-game:active.btn-violet,
+.btn-game:active.btn-steel, .btn-game:active.btn-paper {
+  box-shadow: 0 1px 0 rgba(0,0,0,.3);
+}
+
+/* Rótulos em caixa alta do HUD */
+.hud-label {
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+/* Mini-botão de toggle (HD / som / animações) */
+.chip-btn {
+  @apply rounded-xl px-2.5 py-1 text-xs font-bold transition-colors;
+}
+
+/* Alerta de aluguel pago */
+@keyframes rent-pop {
+  0%   { transform: translateY(-24px) scale(0.85); opacity: 0; }
+  55%  { transform: translateY(4px) scale(1.04); opacity: 1; }
+  75%  { transform: translateY(0) scale(1); }
+  80%  { transform: translateX(-5px); }
+  85%  { transform: translateX(5px); }
+  90%  { transform: translateX(-3px); }
+  95%  { transform: translateX(3px); }
+  100% { transform: translateX(0); }
+}
+.rent-alert {
+  animation: rent-pop 0.55s ease-out both;
+}
+
+@keyframes toast-pop {
+  from { transform: translateY(10px) scale(0.95); opacity: 0; }
+  to   { transform: translateY(0) scale(1); opacity: 1; }
+}
+.toast-pop {
+  animation: toast-pop 0.2s ease-out both;
+}
+
+/* Carta de Sorte/Revés — entrada "virando" do baralho */
+@keyframes card-pop {
+  0%   { transform: translateY(-28px) scale(0.55) rotate(-6deg); opacity: 0; }
+  60%  { transform: translateY(4px) scale(1.05) rotate(1.5deg); opacity: 1; }
+  80%  { transform: translateY(0) scale(0.99) rotate(-0.5deg); }
+  100% { transform: translateY(0) scale(1) rotate(0); }
+}
+.card-pop {
+  animation: card-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+
+/* Linhas do painel de construção */
+.build-row + .build-row {
+  border-top: 1px dashed var(--edge);
+}

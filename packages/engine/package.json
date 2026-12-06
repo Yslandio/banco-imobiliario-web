@@ -1,0 +1,20 @@
+{
+  "name": "@bi/engine",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Engine de regras puras e determinísticas do Banco Imobiliário",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.9"
+  }
+}

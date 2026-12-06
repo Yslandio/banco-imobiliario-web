@@ -1,0 +1,1009 @@
+import { useEffect, useState } from 'react';
+import {
+  BOARD,
+  BUILDING_SELL_RATIO,
+  MAX_BUILDINGS,
+  pendingDecision,
+  type ColorGroup,
+  type GameEvent,
+  type Tile,
+  type VictoryMode,
+} from '@bi/engine';
+import { GROUP_COLORS } from '../scene/layout';
+import { currentPlayer, useGameStore } from '../store/gameStore';
+import { RulesModal } from './RulesModal';
+
+// ---------------------------------------------------------------------------
+// HUD: placar, dados, ações contextuais, log de eventos e painel de gestão.
+// Identidade visual: mesma paleta "papel" do tabuleiro (ver index.css).
+// ---------------------------------------------------------------------------
+
+/** Rótulos das condições de vitória (mesma base da tela de configuração). */
+const VICTORY_INFO: { id: VictoryMode; label: string; emoji: string }[] = [
+  { id: 'classic', label: 'Clássico', emoji: '👑' },
+  { id: 'three_groups', label: 'Impérios', emoji: '🏰' },
+  { id: 'all_companies', label: 'Mogno', emoji: '🏢' },
+];
+
+/** Rótulo curto da duração da partida ("Livre", "15 min"…). */
+function matchDurationLabel(secs: number): string {
+  if (secs <= 0) return 'Livre';
+  if (secs % 60 === 0) return `${secs / 60} min`;
+  return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} h`;
+}
+
+function eventText(ev: GameEvent): string {
+  switch (ev.type) {
+    case 'turn_started':
+      return `▶️ Vez do jogador ${ev.playerId + 1} (rodada ${ev.round})`;
+    case 'dice_rolled':
+      return `🎲 ${ev.dice[0]} + ${ev.dice[1]} = ${ev.dice[0] + ev.dice[1]}${ev.isDoubles ? ' — DUPLO!' : ''}`;
+    case 'player_moved':
+      return ev.passedStart
+        ? '💵 Passou pelo início e recebeu $200 mil'
+        : `🚶 Moveu de ${ev.from} para ${ev.to}`;
+    case 'salary_collected':
+      return `💵 Recebeu $${ev.amount} mil`;
+    case 'payment':
+      if (ev.fromId === null) return `🏦 Banco pagou $${ev.amount} mil (${ev.reason})`;
+      if (ev.toId === null) return `💸 Pagou $${ev.amount} mil ao banco (${ev.reason})`;
+      return `💸 Jogador ${ev.fromId + 1} → Jogador ${ev.toId + 1}: $${ev.amount} mil (${ev.reason})`;
+    case 'property_purchased':
+      return `🏷️ Jogador ${ev.playerId + 1} comprou ${BOARD[ev.tileId]?.name} ($${ev.price} mil)`;
+    case 'property_bought_from_player': {
+      const demol =
+        ev.demolished > 0 ? ` — ${ev.demolished} construção(ões) demolidas` : '';
+      return `🤝 Jogador ${ev.playerId + 1} comprou ${BOARD[ev.tileId]?.name} de Jogador ${ev.sellerId + 1} por $${ev.price} mil${demol}`;
+    }
+    case 'purchase_declined':
+      return `🙅 Jogador ${ev.playerId + 1} não comprou ${BOARD[ev.tileId]?.name}`;
+    case 'cannot_afford':
+      return `🚫 Jogador ${ev.playerId + 1} não tem saldo para ${BOARD[ev.tileId]?.name}`;
+    case 'tile_nothing':
+      return `✨ Nada acontece em ${BOARD[ev.tileId]?.name}`;
+    case 'card_drawn':
+      return `🃏 Carta: "${ev.text}"`;
+    case 'went_to_jail':
+      return `🚔 Jogador ${ev.playerId + 1} foi para a cadeia!`;
+    case 'jail_left':
+      return `🔓 Jogador ${ev.playerId + 1} saiu da cadeia (${ev.method})`;
+    case 'jail_still':
+      return `⛓️ Jogador ${ev.playerId + 1} continua na cadeia (${ev.jailTurns}/3)`;
+    case 'building_built':
+      return `🏗️ Construído em ${BOARD[ev.tileId]?.name} (total ${ev.total})`;
+    case 'building_sold':
+      return `🧾 Vendido em ${BOARD[ev.tileId]?.name} (total ${ev.total})`;
+    case 'mortgaged':
+      return `🏦 Hipotecou ${BOARD[ev.tileId]?.name} (+$${ev.amount} mil)`;
+    case 'unmortgaged':
+      return `🔓 Resgatou ${BOARD[ev.tileId]?.name} (-$${ev.amount} mil)`;
+    case 'liquidation':
+      return `🧯 Jogador ${ev.playerId + 1} liquideou bens para pagar dívidas`;
+    case 'bankrupt':
+      return `💀 Jogador ${ev.playerId + 1} faliu!`;
+    case 'turn_ended':
+      return `⏭️ Fim do turno de ${ev.playerId + 1}`;
+    case 'game_over': {
+      const why =
+        ev.reason === 'three_groups'
+          ? ' completou 3 grupos de terrenos!'
+          : ev.reason === 'all_companies'
+            ? ' comprou todas as companhias!'
+            : ev.reason === 'time_limit'
+              ? ' venceu pelo maior fortuna com o tempo esgotado!'
+              : ' foi o último de pé!';
+      return `🏆 FIM DE JOGO — jogador ${ev.winnerId + 1}${why}`;
+    }
+    default:
+      return '';
+  }
+}
+
+/**
+ * Alerta destacado quando o jogador cai no terreno de um adversário e paga
+ * aluguel — banner no topo com o nome da casa e o valor.
+ */
+function RentAlert() {
+  const rentAlert = useGameStore((s) => s.rentAlert);
+  const state = useGameStore((s) => s.state);
+
+  useEffect(() => {
+    if (!rentAlert) return;
+    const t = setTimeout(() => useGameStore.getState().clearRentAlert(), 3400);
+    return () => clearTimeout(t);
+  }, [rentAlert]);
+
+  if (!rentAlert || !state) return null;
+  const tile = BOARD[rentAlert.tileId];
+  const payer = state.players[rentAlert.fromId];
+  const receiver = rentAlert.toId !== null ? state.players[rentAlert.toId] : null;
+
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-20 flex justify-center sm:top-24">
+      <div
+        key={rentAlert.seq}
+        className="rent-alert pointer-events-auto flex items-center gap-3 rounded-2xl px-5 py-3 shadow-2xl"
+        style={{
+          background: 'var(--red)',
+          border: '2px solid #ff8a8e',
+          boxShadow: '0 6px 0 #a02328, 0 14px 24px -8px rgba(0,0,0,.45)',
+        }}
+      >
+        <span className="text-3xl drop-shadow">💸</span>
+        <div className="text-white">
+          <div className="text-xs font-extrabold uppercase tracking-wide opacity-90">Aluguel pago!</div>
+          <div className="text-lg font-extrabold leading-tight drop-shadow">
+            {payer?.name} pagou <span className="tabular-nums">${rentAlert.amount.toLocaleString('pt-BR')} mil</span>
+            {receiver ? <> para <b>{receiver.name}</b></> : null}
+          </div>
+          {tile && <div className="text-xs font-bold opacity-90">📍 {tile.name}</div>}
+        </div>
+        <button
+          className="ml-1 rounded-lg bg-black/20 px-2 py-1 text-sm font-bold text-white hover:bg-black/30"
+          onClick={() => useGameStore.getState().clearRentAlert()}
+          aria-label="Fechar alerta"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Meta visual do popup de carta por tipo de ação. */
+const CARD_KIND_META: Record<string, { icon: string; accent: string }> = {
+  pay: { icon: '💸', accent: 'var(--red)' },
+  receive: { icon: '💰', accent: 'var(--green)' },
+  go_to_jail: { icon: '🚔', accent: 'var(--orange)' },
+  go_to_start: { icon: '🏁', accent: 'var(--sky)' },
+  roll_again: { icon: '🎲', accent: 'var(--lilac)' },
+  jail_card: { icon: '🔓', accent: 'var(--steel)' },
+  luck_or_reverse: { icon: '🎲', accent: 'var(--lilac)' },
+};
+
+/** Resultado em texto da carta (o "o que o jogador obteve"). */
+function cardResultText(kind: string, amount?: number): string {
+  switch (kind) {
+    case 'pay':
+      return `Pague $${amount ?? 0} mil ao banco`;
+    case 'receive':
+      return `Receba $${amount ?? 0} mil do banco`;
+    case 'go_to_jail':
+      return 'Vá diretamente para a cadeia!';
+    case 'go_to_start':
+      return 'Volte ao Ponto de Partida e receba $200 mil';
+    case 'roll_again':
+      return 'Jogue os dados mais uma vez!';
+    case 'jail_card':
+      return 'Você ganhou a carta "Saia da Cadeia"!';
+    case 'luck_or_reverse':
+      return `Soma PAR dos dados: receba $${amount ?? 0} mil · ÍMPAR: pague $${amount ?? 0} mil`;
+    default:
+      return '';
+  }
+}
+
+/**
+ * Popup destacado de carta Sorte/Revés: mostra o texto da carta e o
+ * resultado (o que o jogador obteve), com entrada animada "do baralho".
+ */
+function CardPopup() {
+  const cardPopup = useGameStore((s) => s.cardPopup);
+  const state = useGameStore((s) => s.state);
+
+  useEffect(() => {
+    if (!cardPopup) return;
+    const t = setTimeout(() => useGameStore.getState().clearCardPopup(), 4200);
+    return () => clearTimeout(t);
+  }, [cardPopup]);
+
+  if (!cardPopup || !state) return null;
+  const meta = CARD_KIND_META[cardPopup.kind] ?? { icon: '🃏', accent: 'var(--lilac)' };
+  const playerName = state.players[cardPopup.playerId]?.name;
+
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-20 z-20 flex justify-center sm:top-24">
+      <div
+        key={cardPopup.seq}
+        className="card-pop panel-game pointer-events-auto w-[min(92vw,26rem)] p-4 text-center"
+        style={{ borderColor: meta.accent, color: 'var(--ink)' }}
+      >
+        <div className="flex items-center justify-center gap-2">
+          <span className="text-3xl drop-shadow">{meta.icon}</span>
+          <span className="hud-label" style={{ color: meta.accent }}>
+            Sorte ou Revés
+          </span>
+          <button
+            className="ml-2 rounded-lg px-1.5 text-sm opacity-50 hover:opacity-100"
+            style={{ color: 'var(--ink-soft)' }}
+            onClick={() => useGameStore.getState().clearCardPopup()}
+            aria-label="Fechar carta"
+          >
+            ✕
+          </button>
+        </div>
+        {playerName && (
+          <div className="mt-1 text-xs font-bold" style={{ color: 'var(--ink-soft)' }}>
+            {playerName} tirou uma carta
+          </div>
+        )}
+        <div className="mt-2 text-base font-extrabold leading-snug">“{cardPopup.text}”</div>
+        <div
+          className="mx-auto mt-3 inline-block rounded-xl px-4 py-2 text-sm font-black text-white shadow"
+          style={{ background: meta.accent }}
+        >
+          {cardResultText(cardPopup.kind, cardPopup.amount)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TileInfo() {
+  const focusTile = useGameStore((s) => s.focusTile);
+  const state = useGameStore((s) => s.state);
+  if (focusTile === null || !state) return null;
+  const tile = BOARD[focusTile];
+  if (!tile) return null;
+  const owner = state.ownership[focusTile];
+  const level = state.buildings[focusTile] ?? 0;
+  const mortgaged = state.mortgages[focusTile] ?? false;
+  const ownerName = owner !== null && owner !== undefined ? state.players[owner]?.name : null;
+
+  return (
+    <div className="panel-game pointer-events-auto absolute right-3 top-20 w-60 p-3 text-sm" style={{ color: 'var(--ink)' }}>
+      <div className="flex items-center justify-between">
+        <b className="text-base">{tile.name}</b>
+        <button
+          className="rounded-lg px-1.5 text-sm opacity-50 hover:opacity-100"
+          style={{ color: 'var(--ink-soft)' }}
+          onClick={() => useGameStore.getState().setFocus(null)}
+        >
+          ✕
+        </button>
+      </div>
+      {tile.price !== undefined && (
+        <div><span className="hud-label">Preço</span> ${tile.price} mil</div>
+      )}
+      {tile.rent !== undefined && (
+        <div><span className="hud-label">Aluguel base</span> ${tile.rent} mil</div>
+      )}
+      {tile.type === 'company' && <div>Aluguel: {tile.multiplier} × dados</div>}
+      <div><span className="hud-label">Dono</span> {ownerName ?? 'Banco'}</div>
+      {level > 0 && <div>{level === 5 ? '🏨 Hotel' : `🏠 ${level} casa(s)`}</div>}
+      {mortgaged && <div className="font-extrabold" style={{ color: 'var(--red)' }}>Hipotecada</div>}
+    </div>
+  );
+}
+
+function ManagePanel({ onBuild }: { onBuild: () => void }) {
+  const state = useGameStore((s) => s.state);
+  const focusTile = useGameStore((s) => s.focusTile);
+  const dispatch = useGameStore((s) => s.dispatch);
+  const queueLen = useGameStore((s) => s.queue.length);
+  const rolling = useGameStore((s) => s.dice.rolling);
+  if (!state || focusTile === null) return null;
+  const player = currentPlayer(state);
+  const tile = BOARD[focusTile];
+  if (!player || !tile || (tile.type !== 'street' && tile.type !== 'company')) return null;
+  if (state.ownership[focusTile] !== player.id) return null;
+  // 'end' (fluxo normal) ou 'roll' (dupla extra após compra de adversário):
+  // o engine permite construir em qualquer stage, desde que o dono pisote o lote.
+  if (state.turn.stage !== 'end' && state.turn.stage !== 'roll') return null;
+  // Bot gerencia sozinho; humano só gerencia com a fila de animações vazia.
+  if (player.isBot) return null;
+  if (queueLen > 0 || rolling) return null;
+
+  const level = state.buildings[focusTile] ?? 0;
+  const mortgaged = state.mortgages[focusTile] ?? false;
+  const isStreet = tile.type === 'street';
+  const canBuild = isStreet && level < 5 && !mortgaged && state.bank.houses > 0 && tile.housePrice !== undefined;
+  const canMortgage = !mortgaged && level === 0;
+  const canUnmortgage = mortgaged;
+
+  // Venda de construções (espelho das regras do engine):
+  // só do terreno mais construído do grupo próprio; hotel exige 4 casas no banco.
+  const maxInGroup = isStreet && tile.color
+    ? Math.max(
+        ...BOARD.filter(
+          (g) => g.color === tile.color && state.ownership[g.id] === player.id,
+        ).map((g) => state.buildings[g.id] ?? 0),
+      )
+    : level;
+  const sellBlock =
+    level === 0
+      ? null
+      : level !== maxInGroup
+        ? 'Venda primeiro do terreno mais construído do grupo'
+        : level === MAX_BUILDINGS && state.bank.houses < 4
+          ? 'O banco não tem 4 casas para rebaixar o hotel'
+          : null;
+  const refund =
+    tile.housePrice !== undefined ? Math.round(tile.housePrice * BUILDING_SELL_RATIO) : 0;
+
+  return (
+    <div className="panel-game pointer-events-auto absolute bottom-24 left-1/2 flex -translate-x-1/2 gap-2 p-2">
+      {canBuild && (
+        <button className="btn-game btn-green" onClick={onBuild}>
+          🏗️ Construir (${tile.housePrice} mil)
+        </button>
+      )}
+      {level > 0 && (
+        <button
+          className="btn-game btn-orange"
+          disabled={sellBlock !== null}
+          title={
+            sellBlock === null
+              ? level === MAX_BUILDINGS
+                ? `Vender o hotel (vira 4 casas) e receber $${refund} mil`
+                : `Vender 1 casa e receber $${refund} mil`
+              : sellBlock
+          }
+          onClick={() => dispatch({ type: 'SELL_BUILDING', tileId: focusTile })}
+        >
+          💸 {level === MAX_BUILDINGS ? 'Vender hotel' : 'Vender casa'} (+${refund} mil)
+        </button>
+      )}
+      {canMortgage && tile.price !== undefined && (
+        <button className="btn-game btn-orange" onClick={() => dispatch({ type: 'MORTGAGE', tileId: focusTile })}>
+          🏦 Hipotecar (+${Math.floor(tile.price / 2)} mil)
+        </button>
+      )}
+      {canUnmortgage && tile.price !== undefined && (
+        <button className="btn-game btn-sky" onClick={() => dispatch({ type: 'UNMORTGAGE', tileId: focusTile })}>
+          🔓 Resgatar (-${Math.ceil((tile.price / 2) * 1.2)} mil)
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Painel de construção: todas as opções de casa/hotel por conjunto de cor.
+// Regras espelhadas do engine: casas sem monopólio (equilíbrio uniforme entre
+// os terrenos próprios do grupo); hotel exige grupo completo e sem hipotecas.
+// ---------------------------------------------------------------------------
+
+const GROUP_LABELS: Record<ColorGroup, string> = {
+  roxo: 'Roxos',
+  ciano: 'Ciano',
+  lilas: 'Lilás',
+  laranja: 'Laranjas',
+  vermelho: 'Vermelhos',
+  amarelo: 'Amarelos',
+  verde: 'Verdes',
+  turquesa: 'Turquesa',
+};
+
+/** Stepper de quantidade: − N + e atalho "MÁX" (limite = máximo possível). */
+function QtyStepper({ value, max, onChange }: { value: number; max: number; onChange: (n: number) => void }) {
+  const btn = 'flex h-7 w-7 items-center justify-center rounded-lg text-base font-black disabled:opacity-35';
+  const btnStyle = { background: 'var(--paper-dark)', color: 'var(--ink-soft)' };
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      <button className={btn} style={btnStyle} disabled={value <= 1} onClick={() => onChange(value - 1)} aria-label="Diminuir quantidade">
+        −
+      </button>
+      <span className="w-5 text-center text-sm font-black tabular-nums">{value}</span>
+      <button className={btn} style={btnStyle} disabled={value >= max} onClick={() => onChange(value + 1)} aria-label="Aumentar quantidade">
+        +
+      </button>
+      <button
+        className="rounded-lg px-1.5 py-1 text-[10px] font-black disabled:opacity-35"
+        style={btnStyle}
+        disabled={value >= max}
+        onClick={() => onChange(max)}
+      >
+        MÁX
+      </button>
+    </div>
+  );
+}
+
+function BuildPanel({ onClose }: { onClose: () => void }) {
+  const state = useGameStore((s) => s.state);
+  const dispatch = useGameStore((s) => s.dispatch);
+  const player = state ? currentPlayer(state) : null;
+  const [qty, setQty] = useState<Record<number, number>>({});
+
+  // Fecha sozinho quando o turno muda (fim de turno / troca de jogador).
+  // 'roll' também vale: dupla extra após compra de adversário permite construir.
+  useEffect(() => {
+    if (!state || !player) return;
+    const okStage = state.turn.stage === 'end' || state.turn.stage === 'roll';
+    if (!okStage || state.turn.playerId !== player.id) onClose();
+  }, [state, player, onClose]);
+
+  if (!state || !player) return null;
+
+  // Agrupa os terrenos de rua por conjunto de cor.
+  const groups = new Map<ColorGroup, Tile[]>();
+  for (const tile of BOARD) {
+    if (tile.type === 'street' && tile.color !== undefined) {
+      const list = groups.get(tile.color) ?? [];
+      list.push(tile);
+      groups.set(tile.color, list);
+    }
+  }
+
+  const bank = state.bank;
+
+  return (
+    <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-black/50 p-3">
+      <div
+        className="panel-game flex max-h-[85vh] w-full max-w-lg flex-col p-4"
+        style={{ color: 'var(--ink)' }}
+      >
+        {/* Cabeçalho */}
+        <div className="flex items-center justify-between pb-2">
+          <div>
+            <div className="text-xl font-black">🏗️ Construção</div>
+            <div className="text-xs font-bold" style={{ color: 'var(--ink-soft)' }}>
+              Banco: 🏠 {bank.houses} casas · 🏨 {bank.hotels} hotéis
+            </div>
+          </div>
+          <button
+            className="rounded-xl px-2 py-1 text-lg font-bold opacity-60 hover:opacity-100"
+            style={{ color: 'var(--ink-soft)' }}
+            onClick={onClose}
+            aria-label="Fechar painel"
+          >
+            ✕
+          </button>
+        </div>
+        <div className="mb-2 text-center text-[11px] font-bold" style={{ color: 'var(--ink-soft)' }}>
+          Constrói-se pisando no terreno · venda com 💸 (devolve metade do valor ao banco)
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+          {[...groups.entries()].map(([color, tiles]) => {
+            const owned = tiles.filter((t) => state.ownership[t.id] === player.id);
+            if (owned.length === 0) return null;
+            const accent = GROUP_COLORS[color];
+            const hasMonopoly = owned.length === tiles.length;
+            const ownedLevels = owned.map((t) => state.buildings[t.id] ?? 0);
+            const minLevel = Math.min(...ownedLevels);
+            const maxLevel = Math.max(...ownedLevels);
+            const groupMortgaged = tiles.some((t) => state.mortgages[t.id]);
+
+            return (
+              <div key={color} className="overflow-hidden rounded-2xl" style={{ border: `2px solid ${accent}` }}>
+                {/* Cabeça do conjunto */}
+                <div
+                  className="flex items-center justify-between px-3 py-1.5 text-white"
+                  style={{ background: accent, textShadow: '0 1px 2px rgba(0,0,0,.35)' }}
+                >
+                  <span className="text-sm font-extrabold">
+                    {GROUP_LABELS[color]}
+                    {!hasMonopoly && <span className="ml-2 text-xs font-bold opacity-90">🔒 grupo incompleto</span>}
+                  </span>
+                  <span className="text-xs font-bold tabular-nums opacity-95">
+                    {owned.length}/{tiles.length} terrenos
+                  </span>
+                </div>
+
+                {/* Terrenos do conjunto */}
+                {tiles.map((tile) => {
+                  const mine = state.ownership[tile.id] === player.id;
+                  const level = state.buildings[tile.id] ?? 0;
+                  const mortgaged = state.mortgages[tile.id] ?? false;
+                  const price = tile.housePrice ?? 0;
+                  const refund = Math.round(price * BUILDING_SELL_RATIO);
+                  const standing = player.position === tile.id;
+
+                  // Equilíbrio do grupo: dá para construir aqui até "menor nível dos
+                  // outros próprios + 1" (mirror do assert `b === minInGroup`).
+                  const minOther = Math.min(
+                    ...tiles
+                      .filter((t) => t.id !== tile.id && state.ownership[t.id] === player.id)
+                      .map((t) => state.buildings[t.id] ?? 0),
+                  );
+                  const balanceCap = Number.isFinite(minOther)
+                    ? Math.max(0, minOther + 1 - level)
+                    : MAX_BUILDINGS - 1 - level;
+
+                  // Máximo de casas possível: equilíbrio + teto de 4 casas + caixa
+                  // + estoque do banco ("até o máximo possível").
+                  const houseMax =
+                    level < MAX_BUILDINGS - 1
+                      ? Math.min(
+                          MAX_BUILDINGS - 1 - level,
+                          balanceCap,
+                          Math.floor(player.cash / Math.max(1, price)),
+                          bank.houses,
+                        )
+                      : 0;
+                  const n = Math.min(Math.max(1, qty[tile.id] ?? 1), Math.max(1, houseMax));
+                  const totalCost = n * price;
+                  const rentNow = tile.rents?.[level] ?? tile.rent ?? 0;
+                  const rentAfter = tile.rents?.[level + n] ?? rentNow;
+
+                  // Motivos de bloqueio da casa (mirror do handleBuild)
+                  const houseBlock = !mine
+                    ? 'Terreno de outro jogador'
+                    : !standing
+                      ? 'Só constrói pisando no terreno'
+                      : mortgaged
+                        ? 'Hipotecada — resgate para construir'
+                        : balanceCap === 0
+                          ? 'Equilíbrio do grupo: construa primeiro no terreno de menor nível'
+                          : bank.houses < 1
+                            ? 'O banco está sem casas'
+                            : player.cash < price
+                              ? 'Saldo insuficiente'
+                              : null;
+                  const canHouse = houseBlock === null && houseMax > 0;
+
+                  // Hotel (aparece no estágio de 4 casas)
+                  const isHotelStep = level === MAX_BUILDINGS - 1;
+                  const hotelBlock = !hasMonopoly
+                    ? 'Requer o grupo de cor completo'
+                    : !standing
+                      ? 'Só constrói pisando no terreno'
+                      : level !== minLevel
+                        ? 'Equilíbrio do grupo: construa primeiro nos terrenos de menor nível'
+                        : groupMortgaged
+                          ? 'Hipotecas no grupo impedem o hotel'
+                          : bank.hotels < 1
+                            ? 'O banco está sem hotéis'
+                            : player.cash < price
+                              ? 'Saldo insuficiente'
+                              : null;
+                  const canHotel = mine && isHotelStep && hotelBlock === null;
+
+                  // Venda: só do terreno com mais construções no grupo próprio
+                  const sellBlock =
+                    level === 0
+                      ? 'Sem construções'
+                      : level !== maxLevel
+                        ? 'Venda primeiro do terreno mais construído do grupo'
+                        : level === MAX_BUILDINGS && bank.houses < 4
+                          ? 'O banco não tem 4 casas para rebaixar o hotel'
+                          : null;
+
+                  return (
+                    <div
+                      key={tile.id}
+                      className="build-row px-3 py-2"
+                      style={{ background: mine ? 'transparent' : 'rgba(0,0,0,.04)' }}
+                    >
+                      <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-extrabold" style={{ color: mine ? 'var(--ink)' : 'var(--ink-soft)' }}>
+                            {tile.name}
+                            {mine && standing && (
+                              <span className="ml-1.5 text-[10px] font-black" style={{ color: 'var(--emerald)' }}>
+                                📍 você está aqui
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs font-bold" style={{ color: 'var(--ink-soft)' }}>
+                            {mortgaged ? (
+                              <span style={{ color: 'var(--red)' }}>Hipotecada</span>
+                            ) : level === 0 ? (
+                              'Terreno vazio'
+                            ) : level >= MAX_BUILDINGS ? (
+                              <>🏨 Hotel · aluguel ${tile.rents?.[MAX_BUILDINGS] ?? 0}</>
+                            ) : (
+                              <>
+                                <span className="tracking-tighter">{'🏠'.repeat(level)}</span>
+                                <span className="ml-1.5">aluguel ${rentNow}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        {mine && level > 0 && (
+                          <button
+                            className="btn-game btn-orange shrink-0 !px-2.5 !py-1 text-xs"
+                            disabled={sellBlock !== null}
+                            title={
+                              sellBlock === null
+                                ? level === MAX_BUILDINGS
+                                  ? `Vender o hotel (vira 4 casas) e receber $${refund} mil`
+                                  : `Vender 1 casa e receber $${refund} mil`
+                                : sellBlock
+                            }
+                            onClick={() => dispatch({ type: 'SELL_BUILDING', tileId: tile.id })}
+                          >
+                            💸 Vender {level === MAX_BUILDINGS ? 'hotel' : 'casa'} +${refund} mil
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Controles de construção — só no terreno pisado */}
+                      {mine && standing && !mortgaged && level < MAX_BUILDINGS && (
+                        <div className="mt-1.5 flex items-center gap-2">
+                          {isHotelStep ? (
+                            <button
+                              className="btn-game btn-red flex-1 !py-1.5 text-xs"
+                              disabled={!canHotel}
+                              title={canHotel ? `Construir hotel por $${price} mil (devolve 4 casas)` : hotelBlock ?? undefined}
+                              onClick={() => dispatch({ type: 'BUILD', tileId: tile.id })}
+                            >
+                              🏨 Hotel · ${price} mil → aluguel ${tile.rents?.[MAX_BUILDINGS] ?? 0}
+                            </button>
+                          ) : (
+                            <>
+                              <QtyStepper
+                                value={n}
+                                max={Math.max(1, houseMax)}
+                                onChange={(v) => setQty((q) => ({ ...q, [tile.id]: v }))}
+                              />
+                              <button
+                                className="btn-game btn-green flex-1 !py-1.5 text-xs"
+                                disabled={!canHouse}
+                                title={canHouse ? `Construir ${n} casa${n > 1 ? 's' : ''} por $${totalCost} mil` : houseBlock ?? undefined}
+                                onClick={() => {
+                                  dispatch({ type: 'BUILD', tileId: tile.id, count: n });
+                                  setQty((q) => ({ ...q, [tile.id]: 1 }));
+                                }}
+                              >
+                                🏠 {n > 1 ? `${n} casas` : 'Casa'} · ${totalCost} mil → aluguel ${rentAfter}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+
+        <button className="btn-game btn-paper mt-3 w-full" onClick={onClose}>
+          Fechar
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function HUD() {
+  const state = useGameStore((s) => s.state);
+  const log = useGameStore((s) => s.log);
+  const dice = useGameStore((s) => s.dice);
+  const queueLen = useGameStore((s) => s.queue.length);
+  const toast = useGameStore((s) => s.toast);
+  const dispatch = useGameStore((s) => s.dispatch);
+  const muted = useGameStore((s) => s.muted);
+  const setMuted = useGameStore((s) => s.setMuted);
+  const turnSeconds = useGameStore((s) => s.turnSeconds);
+  const timeLeft = useGameStore((s) => s.timeLeft);
+  const matchTimeLeft = useGameStore((s) => s.matchTimeLeft);
+  const [buildOpen, setBuildOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  // "Sair" exige segundo clique (confirmação inline, sem window.confirm).
+  const [confirmExit, setConfirmExit] = useState(false);
+
+  useEffect(() => {
+    if (!confirmExit) return;
+    const t = setTimeout(() => setConfirmExit(false), 3000);
+    return () => clearTimeout(t);
+  }, [confirmExit]);
+
+  // limpa toast automaticamente
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => useGameStore.getState().clearToast(), 2600);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  if (!state) return null;
+  const player = currentPlayer(state);
+  if (!player) return null;
+  const stage = state.turn.stage;
+  const inJail = player.inJail;
+  const pending = stage === 'decision' ? pendingDecision(state) : null;
+  const gameOver = state.phase === 'finished';
+  // Animações/turno em andamento: sem inputs humanos até a fila esvaziar.
+  const busy = queueLen > 0 || dice.rolling;
+  const botTurn = player.isBot;
+
+  return (
+    <>
+      {/* topo: rodada + jogador da vez + dados */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-3">
+        <div className="panel-game pointer-events-auto px-4 py-2">
+          <div className="hud-label">
+            Rodada {state.turn.round}
+            {matchTimeLeft !== null && (
+              <span
+                className={matchTimeLeft <= 60 ? 'animate-pulse' : ''}
+                style={matchTimeLeft <= 60 ? { color: 'var(--red)' } : undefined}
+              >
+                {' '}
+                · ⏳ {Math.floor(matchTimeLeft / 60)}:{String(matchTimeLeft % 60).padStart(2, '0')}
+              </span>
+            )}
+          </div>
+          {/* condições de vitória + duração da partida */}
+          <div
+            className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold"
+            style={{ color: 'var(--ink-soft)' }}
+            title="Condições de vitória e duração desta partida"
+          >
+            <span>
+              🏆{' '}
+              {state.config.victoryModes
+                .map((m) => {
+                  const info = VICTORY_INFO.find((v) => v.id === m);
+                  return info ? `${info.emoji} ${info.label}` : m;
+                })
+                .join(' · ')}
+            </span>
+            <span>·</span>
+            <span>🕐 {matchDurationLabel(state.config.matchSeconds)}</span>
+          </div>
+          <div className="flex items-center gap-2" style={{ color: 'var(--ink)' }}>
+            <span
+              className="inline-block h-4 w-4 rounded-full shadow"
+              style={{ background: player.color, border: '2px solid var(--paper)' }}
+            />
+            <b>{player.name}</b>
+            <span className="text-xs font-bold opacity-70" title={player.isBot ? 'Jogador robô' : 'Jogador humano'}>
+              {player.isBot ? '🤖' : '🧑'}
+            </span>
+            <span className="font-extrabold" style={{ color: 'var(--green)' }}>
+              ${player.cash.toLocaleString('pt-BR')} mil
+            </span>
+          </div>
+        </div>
+
+        <div className="panel-game pointer-events-auto flex items-center gap-2 px-4 py-2" style={{ color: 'var(--ink)' }}>
+          <div className="text-2xl font-black tabular-nums">
+            {dice.rollId > 0 ? `🎲 ${dice.values[0]} + ${dice.values[1]} = ${dice.values[0] + dice.values[1]}` : '🎲 —'}
+          </div>
+          {turnSeconds > 0 && !botTurn && timeLeft !== null && (
+            <div
+              className={`text-2xl font-black tabular-nums ${timeLeft <= 10 && timeLeft > 0 ? 'animate-pulse' : ''}`}
+              style={{ color: timeLeft <= 10 ? 'var(--red)' : 'var(--ink-soft)' }}
+              title="Temporizador do turno"
+            >
+              ⏱️ {timeLeft}s
+            </div>
+          )}
+          <button
+            className="chip-btn"
+            style={{ background: 'var(--paper-dark)', color: 'var(--ink-soft)' }}
+            onClick={() => setRulesOpen(true)}
+            title="Ver regras"
+          >
+            📖 Regras
+          </button>
+          <button
+            className="chip-btn"
+            style={
+              confirmExit
+                ? { background: 'var(--red)', color: 'white' }
+                : { background: 'var(--paper-dark)', color: 'var(--ink-soft)' }
+            }
+            onClick={() => {
+              if (confirmExit) {
+                useGameStore.getState().exitGame();
+              } else {
+                setConfirmExit(true);
+              }
+            }}
+            title={confirmExit ? 'Clique de novo para sair da partida' : 'Sair da partida'}
+          >
+            {confirmExit ? '❗ Sair?' : '🚪 Sair'}
+          </button>
+          <button
+            className="chip-btn"
+            style={
+              muted
+                ? { background: 'var(--paper-dark)', color: 'var(--edge)' }
+                : { background: 'var(--sky)', color: 'white' }
+            }
+            onClick={() => setMuted(!muted)}
+            title={muted ? 'Ativar sons' : 'Desativar sons'}
+          >
+            {muted ? '🔇' : '🔊'}
+          </button>
+          <button
+            className="chip-btn"
+            style={{
+              background: 'var(--paper-dark)',
+              color: 'var(--ink-soft)',
+              opacity: queueLen === 0 ? 0.45 : 1,
+            }}
+            disabled={queueLen === 0}
+            onClick={() => useGameStore.getState().flushQueue()}
+            title="Pular a animação em andamento"
+          >
+            ⏩ Pular
+          </button>
+        </div>
+      </div>
+
+      {/* alerta de aluguel pago (destaque) */}
+      <RentAlert />
+
+      {/* popup de carta Sorte/Revés (destaque) */}
+      <CardPopup />
+
+      {/* placar lateral */}
+      <div className="pointer-events-none absolute left-3 top-32 hidden sm:block">
+        <div className="panel-game p-3 text-sm" style={{ color: 'var(--ink)' }}>
+          {state.players.map((p) => (
+            <div
+              key={p.id}
+              className={`flex items-center gap-2 py-0.5 ${p.bankrupt ? 'line-through opacity-40' : ''}`}
+            >
+              <span
+                className="inline-block h-3 w-3 rounded-full"
+                style={{ background: p.color, border: '1px solid var(--edge)' }}
+              />
+              <span className={p.id === player.id ? 'font-extrabold' : ''}>{p.name}</span>
+              <span
+                className="text-[10px]"
+                title={p.isBot ? 'Jogador robô' : 'Jogador humano'}
+              >
+                {p.isBot ? '🤖' : '🧑'}
+              </span>
+              <span className="ml-auto tabular-nums" style={{ color: 'var(--ink-soft)' }}>
+                ${p.cash.toLocaleString('pt-BR')} mil
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* log de eventos */}
+      <div className="pointer-events-none absolute bottom-3 left-3 max-w-xs">
+        <div
+          className="panel-game max-h-36 overflow-hidden p-2 text-xs"
+          style={{ color: 'var(--ink-soft)' }}
+        >
+          {log.slice(-6).map((ev, i) => (
+            <div key={`${log.length}-${i}`} className="truncate py-0.5">
+              {eventText(ev)}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <TileInfo />
+      <ManagePanel onBuild={() => setBuildOpen(true)} />
+      {buildOpen && !botTurn && <BuildPanel onClose={() => setBuildOpen(false)} />}
+
+      {/* ações contextuais */}
+      {!gameOver && botTurn && (
+        <div className="pointer-events-none absolute bottom-4 right-3">
+          <div
+            className="panel-game pointer-events-auto flex items-center gap-2 px-4 py-2 text-sm font-bold"
+            style={{ color: 'var(--ink-soft)' }}
+          >
+            <span className="animate-pulse text-xl">🤖</span>
+            {player.name} está jogando…
+          </div>
+        </div>
+      )}
+      {!gameOver && !botTurn && (
+        <div className="pointer-events-none absolute bottom-4 right-3 flex flex-col items-end gap-2">
+          {stage === 'roll' && inJail && !busy && (
+            <>
+              <button className="btn-game btn-orange pointer-events-auto" onClick={() => dispatch({ type: 'PAY_JAIL_FINE' })}>
+                ⛓️ Pagar fiança ($50 mil)
+              </button>
+              {player.jailCards > 0 && (
+                <button className="btn-game btn-violet pointer-events-auto" onClick={() => dispatch({ type: 'USE_JAIL_CARD' })}>
+                  🃏 Usar carta "Saia da Cadeia"
+                </button>
+              )}
+            </>
+          )}
+          {stage === 'roll' && (
+            <button
+              className="btn-game btn-red pointer-events-auto text-xl"
+              disabled={busy}
+              onClick={() => dispatch({ type: 'ROLL' })}
+            >
+              🎲 Rolar dados
+            </button>
+          )}
+          {stage === 'decision' && !busy && pending?.kind === 'buy' && (
+            <>
+              <button
+                className="btn-game btn-green pointer-events-auto"
+                disabled={!pending.afford}
+                onClick={() => dispatch({ type: 'BUY' })}
+              >
+                🏷️ Comprar ${pending.price} mil
+              </button>
+              <button className="btn-game btn-steel pointer-events-auto" onClick={() => dispatch({ type: 'DECLINE' })}>
+                👋 Não comprar
+              </button>
+              {!pending.afford && (
+                <span className="panel-game pointer-events-auto px-3 py-1 text-[11px] font-bold" style={{ color: 'var(--red)' }}>
+                  Saldo insuficiente
+                </span>
+              )}
+            </>
+          )}
+          {stage === 'decision' && !busy && pending?.kind === 'opponent_property' && (
+            <>
+              <button
+                className="btn-game btn-green pointer-events-auto"
+                disabled={!pending.afford}
+                onClick={() => dispatch({ type: 'BUY_FROM_PLAYER' })}
+              >
+                🤝 Comprar por ${pending.buyPrice} mil
+              </button>
+              <button
+                className="btn-game btn-steel pointer-events-auto"
+                onClick={() => dispatch({ type: 'DECLINE' })}
+              >
+                👋 Não comprar
+              </button>
+              <span
+                className="panel-game pointer-events-auto px-3 py-1 text-[11px] font-bold"
+                style={{ color: 'var(--ink-faint)' }}
+              >
+                Aluguel de ${pending.rent} mil já foi pago · comprar demoliria as construções de {state.players[state.ownership[pending.tileId] ?? 0]?.name ?? 'adversário'}
+              </span>
+              {!pending.afford && (
+                <span className="panel-game pointer-events-auto px-3 py-1 text-[11px] font-bold" style={{ color: 'var(--red)' }}>
+                  Saldo insuficiente para a compra
+                </span>
+              )}
+            </>
+          )}
+          {stage === 'end' && !busy && (
+            <>
+              {player && BOARD.some((t) => t.type === 'street' && state.ownership[t.id] === player.id) && (
+                <button className="btn-game btn-green pointer-events-auto" onClick={() => setBuildOpen(true)}>
+                  🏗️ Construir
+                </button>
+              )}
+              <button className="btn-game btn-sky pointer-events-auto text-xl" onClick={() => dispatch({ type: 'END_TURN' })}>
+                ⏭️ Encerrar turno
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* fim de jogo */}
+      {gameOver && (
+        <div className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-black/40">
+          <div className="panel-game p-8 text-center" style={{ color: 'var(--ink)' }}>
+            <div className="text-5xl">🏆</div>
+            <h2 className="mt-2 text-2xl font-black">
+              {state.winnerId !== undefined ? `${state.players[state.winnerId]?.name} venceu!` : 'Fim de jogo'}
+            </h2>
+            <p className="mt-1 text-sm font-bold opacity-75">
+              {state.endReason === 'three_groups'
+                ? '🏰 Completou 3 grupos de terrenos!'
+                : state.endReason === 'all_companies'
+                  ? '🏢 Comprou todas as companhias!'
+                  : state.endReason === 'time_limit'
+                    ? '💰 Tempo esgotado — maior fortuna venceu!'
+                    : '👑 Último jogador de pé!'}
+            </p>
+            <button className="btn-game btn-red mt-4" onClick={() => window.location.reload()}>
+              Jogar de novo
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* modal de regras */}
+      {rulesOpen && <RulesModal onClose={() => setRulesOpen(false)} />}
+
+      {/* toast de erro do engine */}
+      {toast && (
+        <div className="pointer-events-none absolute inset-x-0 top-1/3 flex justify-center">
+          <div
+            className="toast-pop panel-game px-5 py-3 font-extrabold"
+            style={{ color: 'var(--red)', borderColor: 'var(--red)' }}
+          >
+            {toast}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

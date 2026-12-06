@@ -86,7 +86,7 @@ interface GameStore {
   /** Segundos restantes da partida (null = sem limite). */
   matchTimeLeft: number | null;
 
-  newGame(setup: PlayerSetup[], seed?: number, opts?: { matchSeconds?: number; turnSeconds?: number; victoryModes?: VictoryMode[] }): void;
+  newGame(setup: PlayerSetup[], seed?: number, opts?: { matchSeconds?: number; turnSeconds?: number; victoryModes?: VictoryMode[]; startingCash?: number }): void;
   /** Sai da partida atual e volta para a tela de configuração. */
   exitGame(): void;
   dispatch(action: GameAction): boolean;
@@ -259,6 +259,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       ...(opts?.matchSeconds !== undefined ? { matchSeconds: opts.matchSeconds } : {}),
       ...(opts?.turnSeconds !== undefined ? { turnSeconds: opts.turnSeconds } : {}),
       ...(opts?.victoryModes !== undefined ? { victoryModes: opts.victoryModes } : {}),
+      ...(opts?.startingCash !== undefined ? { startingCash: opts.startingCash } : {}),
     });
     const secs = state.config.turnSeconds;
     const matchSecs = state.config.matchSeconds;

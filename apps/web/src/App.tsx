@@ -47,6 +47,14 @@ const MATCH_PRESETS: { secs: number; label: string }[] = [
   { secs: 15 * 60, label: 'Relâmpago · 15 min' },
 ];
 
+/** Presets de valor inicial (em milhares; exibição em milhões). */
+const CASH_PRESETS: { cash: number; label: string; hint: string }[] = [
+  { cash: 500, label: 'Curta · $500 mil', hint: 'dinheiro escasso — partidas curtas e decisivas' },
+  { cash: 1500, label: 'Padrão · $1,5 mi', hint: 'o saldo clássico do Banco Imobiliário' },
+  { cash: 3000, label: 'Ampla · $3 mi', hint: 'mais folga para investir em imóveis' },
+  { cash: 5000, label: 'Ricos · $5 mi', hint: 'todas as fortunas de largada — jogo de impérios' },
+];
+
 /** Presets de tempo por turno (0 = turno sem limite). */
 const TURN_PRESETS: { secs: number; label: string }[] = [
   { secs: 0, label: 'Sem limite' },
@@ -68,6 +76,7 @@ function SetupScreen() {
   ]);
   const [matchSeconds, setMatchSeconds] = useState(0);
   const [turnSeconds, setTurnSeconds] = useState(45);
+  const [startingCash, setStartingCash] = useState(1500);
   const [victoryModes, setVictoryModes] = useState<VictoryMode[]>(['classic']);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -90,6 +99,7 @@ function SetupScreen() {
       matchSeconds,
       turnSeconds,
       victoryModes,
+      startingCash,
     });
   };
 
@@ -210,6 +220,37 @@ function SetupScreen() {
             )}
           </div>
         )}
+
+        <div className="mb-4">
+          <label className="hud-label">Valor inicial de cada jogador</label>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {CASH_PRESETS.map((preset) => {
+              const active = startingCash === preset.cash;
+              return (
+                <button
+                  key={preset.cash}
+                  className="flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-bold transition"
+                  style={
+                    active
+                      ? {
+                          background: 'var(--emerald)',
+                          color: 'white',
+                          boxShadow: '0 2px 0 var(--emerald-dark)',
+                        }
+                      : { background: 'var(--paper-dark)', color: 'var(--ink-soft)' }
+                  }
+                  onClick={() => setStartingCash(preset.cash)}
+                  title={preset.hint}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1 text-[11px] font-bold" style={{ color: 'var(--ink-faint)' }}>
+            {CASH_PRESETS.find((p) => p.cash === startingCash)?.hint}
+          </p>
+        </div>
 
         <div className="mb-4">
           <label className="hud-label">Duração da partida</label>

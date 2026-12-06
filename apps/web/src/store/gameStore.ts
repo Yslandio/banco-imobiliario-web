@@ -328,8 +328,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       patch.lastMove = { playerId: ev.playerId, from: ev.from, to: ev.to, seq: ++moveSeqCounter };
     }
     applyEventFx(patch, ev, dice);
-    // Novo turno começado → reinicia o temporizador (se ativo).
-    if (ev.type === 'turn_started' && get().turnSeconds > 0) {
+    // Novo turno começado ou rolagem (duplicado dá rolagem extra) → o
+    // temporizador do turno recomeça do zero (se ativo).
+    if (
+      get().turnSeconds > 0 &&
+      (ev.type === 'turn_started' || ev.type === 'dice_rolled')
+    ) {
       patch.timeLeft = get().turnSeconds;
     }
     set(patch);
@@ -358,8 +362,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       lastMove,
     };
     if (focus !== undefined) patch.focusTile = focus;
-    // Se a fila continha um início de turno, o temporizador recomeça.
-    if (queue.some((ev) => ev.type === 'turn_started') && get().turnSeconds > 0) {
+    // Se a fila continha um início de turno ou uma rolagem, o temporizador
+    // recomeça do zero.
+    if (
+      get().turnSeconds > 0 &&
+      queue.some((ev) => ev.type === 'turn_started' || ev.type === 'dice_rolled')
+    ) {
       patch.timeLeft = get().turnSeconds;
     }
     set(patch);

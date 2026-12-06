@@ -63,6 +63,8 @@ export function useTurnDriver(): void {
 
   // Temporizador de turno (opcional, camada web): tica só para o jogador
   // humano e só com a fila vazia (não "rouba" tempo durante animações).
+  // Recomeça do zero a cada rolagem (turn_started/dice_rolled), para que
+  // turnos com duplicados não fiquem sem tempo para as jogadas extras.
   // Últimos 5 segundos: bipe de alerta. Ao zerar, um bot joga o turno pelo
   // humano (personalidade dele), com fallback de ação segura por fase.
   const turnSeconds = useGameStore((s) => s.turnSeconds);

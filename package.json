@@ -10,8 +10,8 @@
   "scripts": {
     "dev": "npm run dev -w @bi/web",
     "build": "npm run build -w @bi/web",
-    "test": "npm run test -w @bi/engine",
-    "test:watch": "npm run test:watch -w @bi/engine",
+    "test": "npm run test -w @bi/engine && npm run test -w @bi/web",
+    "test:watch": "npm run test:watch -w @bi/engine && npm run test:watch -w @bi/web",
     "typecheck": "npm run typecheck -w @bi/engine && npm run typecheck -w @bi/web"
   }
 }

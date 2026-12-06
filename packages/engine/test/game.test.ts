@@ -403,16 +403,19 @@ describe('comprar de jogador adversário (estilo Business Tour)', () => {
     );
   });
 
-  it('compra demole hotel (banco devolve 4 casas e recebe o hotel)', () => {
+  it('compra demole hotel (devolve a vaga ao banco; as 4 casas já voltaram na construção)', () => {
     const s = createGame(TWO_PLAYERS, { seed: SEED });
     s.ownership[17] = 1;
+    // estado contabilmente coerente com um hotel erguido via BUILD:
+    // ao construir o hotel, as 4 casas voltaram ao banco e 1 vaga foi ocupada
     s.buildings[17] = 5;
+    s.bank.hotels = 11;
     s.players[0]!.cash = 3000; // cobre aluguel 1500 + compra 700
     const r = landOnTile(s, 17);
     const { state, events } = applyAction(r.state, { type: 'BUY_FROM_PLAYER' });
     expect(state.buildings[17]).toBe(0);
-    expect(state.bank.hotels).toBe(12 + 1);
-    expect(state.bank.houses).toBe(32 - 4);
+    expect(state.bank.hotels).toBe(11 + 1);
+    expect(state.bank.houses).toBe(32); // hotel não "segura" casas no modelo corrigido
     expect(events).toContainEqual(
       expect.objectContaining({ type: 'property_bought_from_player', demolished: 5 }),
     );

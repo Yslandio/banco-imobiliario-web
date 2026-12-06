@@ -340,8 +340,9 @@ function declareBankruptcy(
     const b = state.buildings[id] ?? 0;
     if (b > 0) {
       if (b === MAX_BUILDINGS) {
+        // hotel ocupa 1 vaga do banco e 0 casas (as 4 casas voltaram ao banco
+        // quando o hotel foi erguido) — apenas devolve a vaga do hotel
         state.bank.hotels += 1;
-        state.bank.houses -= 4;
       } else {
         state.bank.houses += b;
       }
@@ -786,8 +787,9 @@ function handleBuyFromPlayer(state: GameState, events: GameEvent[]): void {
   const b = state.buildings[tile.id] ?? 0;
   if (b > 0) {
     if (b === MAX_BUILDINGS) {
+      // hotel ocupa 1 vaga do banco e 0 casas (as 4 casas voltaram ao banco
+      // quando o hotel foi erguido) — apenas devolve a vaga do hotel
       state.bank.hotels += 1;
-      state.bank.houses -= 4;
     } else {
       state.bank.houses += b;
     }

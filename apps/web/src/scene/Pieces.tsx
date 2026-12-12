@@ -55,6 +55,11 @@ function Pawn({ player, index, tagRank }: { player: Player; index: number; tagRa
 
   // Posição "apresentada": avança com a fila, não com o estado bruto.
   const [displayPos, setDisplayPos] = useState(player.position);
+  // Caminhada em andamento: enquanto true, o peão fica ANCORADO em
+  // displayPos — sem isso, o render com o novo player.position (final) já
+  // aplicaria a posição no group e o peão "pulava" ao destino antes da
+  // animação começar (depois voltava ao início para caminhar de verdade).
+  const [hopping, setHopping] = useState(false);
   const seenSeq = useRef(0);
 
   // Há eventos player_moved deste jogador ainda na fila?
@@ -63,16 +68,32 @@ function Pawn({ player, index, tagRank }: { player: Player; index: number; tagRa
   );
   const lastMove = useGameStore((s) => s.lastMove);
   const anim = useRef<HopAnim>({ pts: [], fromX: 0, fromZ: 0, start: 0, dur: HOP_DURATION, active: false });
+  /** Destino do movimento atual (para soltar a âncora ao terminar). */
+  const finalTo = useRef(0);
 
-  // Enquanto há movimento pendente, o peão fica na posição exibida (não na final).
-  const slotPos = pendingMove ? displayPos : player.position;
+  // Enquanto há movimento pendente (ou pulo em andamento), o peão fica na
+  // posição exibida (não na final do estado bruto). O check de seq é feito
+  // EM TEMPO DE RENDER (não só no efeito): no render em que o evento sai da
+  // fila, seenSeq ainda não foi atualizado — sem isso, a prop position já
+  // aplicaria o destino e o peão "pularia" antes da animação começar.
+  const movePending =
+    lastMove !== null && lastMove.playerId === player.id && lastMove.seq !== seenSeq.current;
+  const slotPos = pendingMove || hopping || movePending ? displayPos : player.position;
   const [tx, tz] = pieceSlot(slotPos, index);
 
   useEffect(() => {
+    // 0) Reset da partida: solta qualquer âncora de caminhada remanescente.
+    if (!lastMove) {
+      setHopping(false);
+      return;
+    }
     // 1) Pulou porque um player_moved foi apresentado.
     if (lastMove && lastMove.playerId === player.id && lastMove.seq !== seenSeq.current) {
       seenSeq.current = lastMove.seq;
-      setDisplayPos(lastMove.to);
+      // Ancora em displayPos (posição atual) durante a caminhada — o destino
+      // só é "assumido" quando a animação termina (no useFrame).
+      setHopping(true);
+      finalTo.current = lastMove.to;
       const g = group.current;
       // Caminho casa a casa (ou salto único, se for teleport).
       const pts = walkPath(lastMove.from, lastMove.to).map((tid) => pieceSlot(tid, index));
@@ -132,11 +153,17 @@ function Pawn({ player, index, tagRank }: { player: Player; index: number; tagRa
         if (a.pts.length === 0) {
           a.active = false;
           if (body.current) body.current.scale.set(1, 1, 1);
+          // Fim da caminhada: assume a posição final e solta a âncora.
+          setDisplayPos(finalTo.current);
+          setHopping(false);
         }
       }
     } else {
-      g.position.x = tx;
-      g.position.z = tz;
+      // Converge suavemente para a posição ancorada (se o alvo estiver uma
+      // frame atrasado — p.ex. fim da caminhada antes do re-render — o desvio
+      // é mínimo em vez de um "teleporte" de volta ao início).
+      g.position.x += (tx - g.position.x) * 0.5;
+      g.position.z += (tz - g.position.z) * 0.5;
       // peão da vez "respira" pulando baixinho
       g.position.y = PAWN_BASE_Y + (isCurrent ? Math.abs(Math.sin(now * 3.2)) * 0.07 : 0);
       // volta suavemente ao tamanho normal

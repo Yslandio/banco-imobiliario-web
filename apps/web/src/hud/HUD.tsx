@@ -170,7 +170,10 @@ function TileInfo() {
   const ownerName = owner !== null && owner !== undefined ? state.players[owner]?.name : null;
 
   return (
-    <div className="panel-game pointer-events-auto absolute right-3 top-20 w-60 p-3 text-sm" style={{ color: 'var(--ink)' }}>
+    <div
+      className="panel-game pointer-events-auto absolute left-3 right-3 top-16 p-3 text-sm sm:left-auto sm:right-3 sm:top-20 sm:w-60"
+      style={{ color: 'var(--ink)' }}
+    >
       <div className="flex items-center justify-between">
         <b className="text-base">{tile.name}</b>
         <button
@@ -201,6 +204,8 @@ function ManagePanel({ onBuild }: { onBuild: () => void }) {
   const dispatch = useGameStore((s) => s.dispatch);
   const queueLen = useGameStore((s) => s.queue.length);
   const rolling = useGameStore((s) => s.dice.rolling);
+  const onlineMode = useGameStore((s) => s.onlineMode);
+  const myPlayerId = useOnlineStore((s) => s.myPlayerId);
   if (!state || focusTile === null) return null;
   const player = currentPlayer(state);
   const tile = BOARD[focusTile];
@@ -211,6 +216,8 @@ function ManagePanel({ onBuild }: { onBuild: () => void }) {
   if (state.turn.stage !== 'end' && state.turn.stage !== 'roll') return null;
   // Bot gerencia sozinho; humano só gerencia com a fila de animações vazia.
   if (player.isBot) return null;
+  // Online: nunca gerencia os terrenos do jogador remoto da vez.
+  if (onlineMode && player.id !== myPlayerId) return null;
   if (queueLen > 0 || rolling) return null;
 
   const level = state.buildings[focusTile] ?? 0;
@@ -241,7 +248,7 @@ function ManagePanel({ onBuild }: { onBuild: () => void }) {
     tile.housePrice !== undefined ? Math.round(tile.housePrice * BUILDING_SELL_RATIO) : 0;
 
   return (
-    <div className="panel-game pointer-events-auto absolute bottom-24 left-1/2 flex -translate-x-1/2 gap-2 p-2">
+    <div className="panel-game pointer-events-auto absolute bottom-24 left-1/2 flex max-w-[92vw] -translate-x-1/2 flex-wrap justify-center gap-2 p-2">
       {canBuild && (
         <button className="btn-game btn-green" onClick={onBuild}>
           🏗️ Construir (${tile.housePrice} mil)
@@ -591,8 +598,13 @@ export function HUD() {
   const turnSeconds = useGameStore((s) => s.turnSeconds);
   const timeLeft = useGameStore((s) => s.timeLeft);
   const matchTimeLeft = useGameStore((s) => s.matchTimeLeft);
+  const onlineMode = useGameStore((s) => s.onlineMode);
+  const myPlayerId = useOnlineStore((s) => s.myPlayerId);
+  const hostPlayerId = useOnlineStore((s) => s.hostPlayerId);
   const [buildOpen, setBuildOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  // Log de eventos no celular: começa escondido, expande pelo chip 📜.
+  const [logOpen, setLogOpen] = useState(false);
   // "Sair" exige segundo clique (confirmação inline, sem window.confirm).
   const [confirmExit, setConfirmExit] = useState(false);
 
@@ -619,6 +631,9 @@ export function HUD() {
   // Animações/turno em andamento: sem inputs humanos até a fila esvaziar.
   const busy = queueLen > 0 || dice.rolling;
   const botTurn = player.isBot;
+  // Online: só mostra as ações quando é a sua vez (no hotseat local é sempre).
+  const isMyTurn = !onlineMode || player.id === myPlayerId;
+  const myPlayer = onlineMode && myPlayerId >= 0 ? state.players[myPlayerId] : null;
 
   return (
     <>
@@ -637,9 +652,10 @@ export function HUD() {
               </span>
             )}
           </div>
-          {/* condições de vitória + duração da partida */}
+          {/* condições de vitória + duração da partida (celular: oculta,
+              info já aparece no lobby/regras) */}
           <div
-            className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold"
+            className="mt-0.5 hidden items-center gap-1 text-[11px] font-semibold sm:flex"
             style={{ color: 'var(--ink-soft)' }}
             title="Condições de vitória e duração desta partida"
           >
@@ -661,6 +677,11 @@ export function HUD() {
               style={{ background: player.color, border: '2px solid var(--paper)' }}
             />
             <b>{player.name}</b>
+            {onlineMode && player.id === myPlayerId && (
+              <span className="text-[10px] font-black" style={{ color: 'var(--emerald)' }}>
+                (você)
+              </span>
+            )}
             <span className="text-xs font-bold opacity-70" title={player.isBot ? 'Jogador robô' : 'Jogador humano'}>
               {player.isBot ? '🤖' : '🧑'}
             </span>
@@ -670,13 +691,13 @@ export function HUD() {
           </div>
         </div>
 
-        <div className="panel-game pointer-events-auto flex items-center gap-2 px-4 py-2" style={{ color: 'var(--ink)' }}>
-          <div className="text-2xl font-black tabular-nums">
+        <div className="panel-game pointer-events-auto flex items-center gap-1.5 px-3 py-2 sm:gap-2 sm:px-4" style={{ color: 'var(--ink)' }}>
+          <div className="text-lg font-black tabular-nums sm:text-2xl">
             {dice.rollId > 0 ? `🎲 ${dice.values[0]} + ${dice.values[1]} = ${dice.values[0] + dice.values[1]}` : '🎲 —'}
           </div>
           {turnSeconds > 0 && !botTurn && timeLeft !== null && (
             <div
-              className={`text-2xl font-black tabular-nums ${timeLeft <= 10 && timeLeft > 0 ? 'animate-pulse' : ''}`}
+              className={`text-lg font-black tabular-nums sm:text-2xl ${timeLeft <= 10 && timeLeft > 0 ? 'animate-pulse' : ''}`}
               style={{ color: timeLeft <= 10 ? 'var(--red)' : 'var(--ink-soft)' }}
               title="Temporizador do turno"
             >
@@ -689,7 +710,7 @@ export function HUD() {
             onClick={() => setRulesOpen(true)}
             title="Ver regras"
           >
-            📖 Regras
+            📖<span className="hidden sm:inline"> Regras</span>
           </button>
           <button
             className="chip-btn"
@@ -712,7 +733,8 @@ export function HUD() {
             }}
             title={confirmExit ? 'Clique de novo para sair da partida' : 'Sair da partida'}
           >
-            {confirmExit ? '❗ Sair?' : '🚪 Sair'}
+            {confirmExit ? '❗' : '🚪'}
+            <span className="hidden sm:inline">{confirmExit ? ' Sair?' : ' Sair'}</span>
           </button>
           <button
             className="chip-btn"
@@ -737,7 +759,7 @@ export function HUD() {
             onClick={() => useGameStore.getState().flushQueue()}
             title="Pular a animação em andamento"
           >
-            ⏩ Pular
+            ⏩<span className="hidden sm:inline"> Pular</span>
           </button>
         </div>
       </div>
@@ -775,10 +797,10 @@ export function HUD() {
         </div>
       </div>
 
-      {/* log de eventos */}
-      <div className="pointer-events-none absolute bottom-3 left-3 max-w-xs">
+      {/* log de eventos (celular: começa escondido, expande pelo chip 📜) */}
+      <div className="pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-2">
         <div
-          className="panel-game max-h-36 overflow-hidden p-2 text-xs"
+          className={`panel-game max-h-36 w-72 max-w-[85vw] overflow-y-auto p-2 text-xs ${logOpen ? '' : 'hidden sm:block'}`}
           style={{ color: 'var(--ink-soft)' }}
         >
           {log.slice(-6).map((ev, i) => (
@@ -787,13 +809,22 @@ export function HUD() {
             </div>
           ))}
         </div>
+        <button
+          className="chip-btn pointer-events-auto sm:hidden"
+          style={{ background: 'var(--paper-dark)', color: 'var(--ink-soft)' }}
+          onClick={() => setLogOpen((v) => !v)}
+          title={logOpen ? 'Esconder histórico' : 'Ver histórico de jogadas'}
+          aria-label={logOpen ? 'Esconder histórico' : 'Ver histórico de jogadas'}
+        >
+          {logOpen ? '✕' : '📜'}
+        </button>
       </div>
 
       <TileInfo />
       <ManagePanel onBuild={() => setBuildOpen(true)} />
-      {buildOpen && !botTurn && <BuildPanel onClose={() => setBuildOpen(false)} />}
+      {buildOpen && !botTurn && isMyTurn && <BuildPanel onClose={() => setBuildOpen(false)} />}
 
-      {/* ações contextuais */}
+      {/* ações contextuais (online: só na sua vez) */}
       {!gameOver && botTurn && (
         <div className="pointer-events-none absolute bottom-4 right-3">
           <div
@@ -805,7 +836,7 @@ export function HUD() {
           </div>
         </div>
       )}
-      {!gameOver && !botTurn && (
+      {!gameOver && !botTurn && isMyTurn && (
         <div className="pointer-events-none absolute bottom-4 right-3 flex flex-col items-end gap-2">
           {stage === 'roll' && inJail && !busy && (
             <>
@@ -890,6 +921,29 @@ export function HUD() {
         </div>
       )}
 
+      {/* Online: vez de outro jogador — sem ações, só espera + seu saldo */}
+      {!gameOver && !botTurn && !isMyTurn && (
+        <div className="pointer-events-none absolute bottom-4 right-3">
+          <div
+            className="panel-game pointer-events-auto flex items-center gap-3 px-4 py-2 text-sm font-bold"
+            style={{ color: 'var(--ink-soft)' }}
+          >
+            <span className="animate-pulse text-xl">⏳</span>
+            <div>
+              <div>
+                Vez de <b style={{ color: 'var(--ink)' }}>{player.name}</b>…
+              </div>
+              {myPlayer && (
+                <div className="text-xs">
+                  Seu saldo:{' '}
+                  <b style={{ color: 'var(--green)' }}>${myPlayer.cash.toLocaleString('pt-BR')} mil</b>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* fim de jogo */}
       {gameOver && (
         <div className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-black/40">
@@ -907,9 +961,26 @@ export function HUD() {
                     ? '💰 Tempo esgotado — maior fortuna venceu!'
                     : '👑 Último jogador de pé!'}
             </p>
-            <button className="btn-game btn-red mt-4" onClick={() => window.location.reload()}>
-              Jogar de novo
-            </button>
+            {onlineMode ? (
+              // Online: o host volta ao lobby para reconfigurar a próxima
+              // partida; os demais aguardam (ou saem da sala).
+              myPlayerId >= 0 && myPlayerId === hostPlayerId ? (
+                <button className="btn-game btn-emerald mt-4" onClick={() => useOnlineStore.getState().rematch()}>
+                  🔄 Voltar ao lobby
+                </button>
+              ) : (
+                <div className="mt-4 flex flex-col items-center gap-2">
+                  <div className="text-sm font-bold opacity-75">⏳ Aguardando o host reiniciar…</div>
+                  <button className="btn-game btn-red" onClick={() => useOnlineStore.getState().leaveRoom()}>
+                    🚪 Sair da sala
+                  </button>
+                </div>
+              )
+            ) : (
+              <button className="btn-game btn-red mt-4" onClick={() => window.location.reload()}>
+                Jogar de novo
+              </button>
+            )}
           </div>
         </div>
       )}

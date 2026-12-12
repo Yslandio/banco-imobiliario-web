@@ -356,12 +356,8 @@ export class GameRoom extends Room<{ state: GameRoomStateType }> {
       client.send('error', { message: 'Nenhum jogador conectado para reiniciar.' });
       return;
     }
-    if (this.roster.length < 2) {
-      client.send('error', {
-        message: 'Jogadores suficientes saíram — adicione bots para reiniciar.',
-      });
-      return;
-    }
+    // Com 1 humano (o host) já pode voltar: no lobby ele adiciona bots e o
+    // gate "mín. 2 para começar" continua valendo no handleStart.
 
     this.game = null;
     this.state.phase = 'waiting';

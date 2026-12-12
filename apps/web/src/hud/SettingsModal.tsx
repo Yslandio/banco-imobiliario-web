@@ -121,13 +121,18 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   const prefs = useSetupPrefs();
 
   return (
-    <div className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+    <div className="modal-overlay" onClick={onClose}>
       <div
         className="panel-game max-h-[85vh] w-full max-w-lg overflow-y-auto p-5"
         style={{ color: 'var(--ink)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="font-display text-xl font-black">⚙️ Configurações</h2>
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="font-display text-xl font-black">⚙️ Configurações</h2>
+          <button className="modal-x" onClick={onClose} aria-label="Fechar configurações" title="Fechar">
+            ✕
+          </button>
+        </div>
 
         {/* Opções de partida: valem para a próxima partida e persistem. */}
         <div className="mt-4">

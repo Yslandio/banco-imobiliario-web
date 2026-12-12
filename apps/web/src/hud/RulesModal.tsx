@@ -5,13 +5,18 @@
 
 export function RulesModal({ onClose }: { onClose: () => void }) {
   return (
-    <div className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+    <div className="modal-overlay" onClick={onClose}>
       <div
         className="panel-game max-h-[85vh] w-full max-w-xl overflow-y-auto p-5"
         style={{ color: 'var(--ink)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="font-display text-xl font-black">📖 Regras</h2>
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="font-display text-xl font-black">📖 Regras</h2>
+          <button className="modal-x" onClick={onClose} aria-label="Fechar regras" title="Fechar">
+            ✕
+          </button>
+        </div>
         <div className="mt-3 space-y-3 text-sm" style={{ color: 'var(--ink-soft)' }}>
           <section>
             <h3 className="font-black" style={{ color: 'var(--ink)' }}>🎲 Seu turno</h3>

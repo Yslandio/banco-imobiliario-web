@@ -58,9 +58,10 @@ function RentAlert() {
           {tile && <div className="text-xs font-bold opacity-90">📍 {tile.name}</div>}
         </div>
         <button
-          className="ml-1 rounded-lg bg-black/20 px-2 py-1 text-sm font-bold text-white hover:bg-black/30"
+          className="ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black/20 text-sm font-black text-white hover:bg-black/30"
           onClick={() => useGameStore.getState().clearRentAlert()}
           aria-label="Fechar alerta"
+          title="Fechar"
         >
           ✕
         </button>
@@ -133,10 +134,10 @@ function CardPopup() {
             Sorte ou Revés
           </span>
           <button
-            className="ml-2 rounded-lg px-1.5 text-sm opacity-50 hover:opacity-100"
-            style={{ color: 'var(--ink-soft)' }}
+            className="modal-x ml-2"
             onClick={() => useGameStore.getState().clearCardPopup()}
             aria-label="Fechar carta"
+            title="Fechar"
           >
             ✕
           </button>
@@ -362,13 +363,13 @@ function BuildPanel({ onClose }: { onClose: () => void }) {
   const bank = state.bank;
 
   return (
-    <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-black/50 p-3">
+    <div className="modal-overlay z-30">
       <div
         className="panel-game flex max-h-[85vh] w-full max-w-lg flex-col p-4"
         style={{ color: 'var(--ink)' }}
       >
         {/* Cabeçalho */}
-        <div className="flex items-center justify-between pb-2">
+        <div className="flex items-start justify-between gap-3 pb-2">
           <div>
             <div className="text-xl font-black">🏗️ Construção</div>
             <div className="text-xs font-bold" style={{ color: 'var(--ink-soft)' }}>
@@ -376,10 +377,10 @@ function BuildPanel({ onClose }: { onClose: () => void }) {
             </div>
           </div>
           <button
-            className="rounded-xl px-2 py-1 text-lg font-bold opacity-60 hover:opacity-100"
-            style={{ color: 'var(--ink-soft)' }}
+            className="modal-x"
             onClick={onClose}
-            aria-label="Fechar painel"
+            aria-label="Fechar painel de construção"
+            title="Fechar"
           >
             ✕
           </button>
@@ -620,6 +621,14 @@ export function HUD() {
     const t = setTimeout(() => setConfirmExit(false), 3000);
     return () => clearTimeout(t);
   }, [confirmExit]);
+
+  // Modal de fim de jogo: pode ser fechado pelo ✕; o chip "🏆 Ver resultado"
+  // o reabre (para não perder acesso às ações de rematch/sair).
+  const [resultOpen, setResultOpen] = useState(true);
+  const phase = state?.phase;
+  useEffect(() => {
+    if (phase === 'finished') setResultOpen(true);
+  }, [phase]);
 
   // limpa toast automaticamente
   useEffect(() => {
@@ -976,9 +985,17 @@ export function HUD() {
       )}
 
       {/* fim de jogo */}
-      {gameOver && (
-        <div className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-black/40">
-          <div className="panel-game p-8 text-center" style={{ color: 'var(--ink)' }}>
+      {gameOver && resultOpen && (
+        <div className="modal-overlay z-50">
+          <div className="panel-game relative p-8 text-center" style={{ color: 'var(--ink)' }}>
+            <button
+              className="modal-x absolute right-3 top-3"
+              onClick={() => setResultOpen(false)}
+              aria-label="Fechar resultado"
+              title="Fechar"
+            >
+              ✕
+            </button>
             <div className="text-5xl">🏆</div>
             <h2 className="mt-2 text-2xl font-black">
               {state.winnerId !== undefined ? `${state.players[state.winnerId]?.name} venceu!` : 'Fim de jogo'}
@@ -1013,6 +1030,20 @@ export function HUD() {
               </button>
             )}
           </div>
+        </div>
+      )}
+
+      {/* resultado fechado: chip para reabrir o modal */}
+      {gameOver && !resultOpen && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-20 z-50 flex justify-center sm:bottom-6">
+          <button
+            className="chip-btn pointer-events-auto"
+            style={{ background: 'var(--paper-dark)', color: 'var(--ink-soft)' }}
+            onClick={() => setResultOpen(true)}
+            title="Ver resultado da partida"
+          >
+            🏆 Ver resultado
+          </button>
         </div>
       )}
 

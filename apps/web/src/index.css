@@ -85,6 +85,23 @@ canvas {
   box-shadow: 0 1px 0 rgba(0,0,0,.3);
 }
 
+/* Modal padrão: todo modal do jogo usa o MESMO backdrop escurecido e o
+   MESMO cartão de papel (.panel-game) dentro. z-index por contexto. */
+.modal-overlay {
+  @apply pointer-events-auto absolute inset-0 z-20 flex items-center justify-center p-4;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+/* Botão ✕ padrão no canto superior direito de todo modal (cabeçalho). */
+.modal-x {
+  @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-lg font-black leading-none transition-opacity;
+  background: var(--paper-dark);
+  color: var(--ink-soft);
+}
+.modal-x:hover {
+  opacity: 0.7;
+}
+
 /* Coluna de ações do turno (canto inferior direito): gestao (vender/
    hipotecar) + construir + encerrar/rolar, tudo com a MESMA largura e
    tamanho — a pilha fica uniforme e organizada em vez de botão gigante

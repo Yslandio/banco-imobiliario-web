@@ -1,8 +1,23 @@
+# Dependências e builds
 node_modules/
 dist/
 coverage/
+.vite/
+*.tsbuildinfo
+
+# Artefatos de teste/screenshot
+test-output.txt
+tmp-shot/
+
+# Segredos e configuração local
+.env
+.env.*
+
+# Logs e sistemas operacionais
 *.log
 .DS_Store
-.vite/
-apps/web/dist/
-tmp-shot/
+Thumbs.db
+
+# Editores
+.vscode/
+.idea/

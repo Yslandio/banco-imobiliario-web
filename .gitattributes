@@ -1,0 +1,20 @@
+# Normaliza quebras de linha: LF no repositório, independentemente
+# do sistema operacional (evita diffs falsos LF <-> CRLF)
+* text=auto eol=lf
+
+# Fontes e dados como texto (detecção automática para binários)
+*.txt text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.java text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+
+# Binários conhecidos (caso entrem no repo no futuro)
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary

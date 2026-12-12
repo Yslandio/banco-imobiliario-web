@@ -76,6 +76,33 @@ npm run typecheck
 > da tela inicial permite criar/entrar em salas. O modo **🎮 Local** (hotseat + bots)
 > funciona só com o web.
 
+### 🌐 Publicar online (túnel ngrok)
+
+O servidor em modo produção serve **o build do web e o Colyseus na mesma porta 2567**,
+então um único túnel alcança o jogo inteiro: os amigos abrem o link e conectam
+automaticamente (o cliente detecta a origem da página e conecta nela — sem configurar
+endpoint).
+
+```bash
+# 1) build do web + servidor de produção (interface + Colyseus na porta 2567)
+npm run serve
+
+# 2) em outro terminal, exponha a porta pelo ngrok (requer conta grátis)
+ngrok http 2567
+```
+
+O ngrok mostra uma URL pública (ex.: `https://abc123.ngrok-free.app`). Envie esse link
+para os amigos — cada um abre no navegador, usa a aba **🌐 Online** e cria/entra em salas.
+WebSocket (`wss://`) passa pelo mesmo túnel automaticamente.
+
+> **Autenticação ngrok (uma única vez):** o ngrok 3.x exige um authtoken gratuito da sua
+> conta ([dashboard.ngrok.com](https://dashboard.ngrok.com/get-started/your-authtoken)):
+> `ngrok config add-authtoken <SEU_TOKEN>`
+>
+> Observações: a URL gratuita do plano free muda a cada sessão do ngrok (para fixar um
+> domínio, use `ngrok http --domain=<dominio> 2567` num plano com domínio reservado);
+> o servidor precisa continuar rodando enquanto a partida estiver em andamento.
+
 ## 📁 Estrutura do projeto
 
 ```

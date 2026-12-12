@@ -27,9 +27,16 @@ export type OnlineStatus = 'idle' | 'connecting' | 'lobby' | 'playing' | 'error'
 const ROOM_NAME = 'bi_game';
 /** Chave de persistência do token de reconexão. */
 const SESSION_KEY = 'bi-online-session';
-/** Endpoint padrão do servidor (sobrescrevível via VITE_COLYSEUS_URL). */
+/**
+ * Endpoint padrão do servidor (sobrescrevível via VITE_COLYSEUS_URL).
+ * - Em desenvolvimento (Vite), o servidor roda em localhost:2567.
+ * - No build servido pelo próprio servidor (produção / túnel ngrok), conecta na
+ *   MESMA origem de onde a página foi aberta — assim basta enviar o link e os
+ *   amigos conectam sozinhos, sem precisar configurar endpoint.
+ */
 const DEFAULT_ENDPOINT =
-  (import.meta.env.VITE_COLYSEUS_URL as string | undefined) ?? 'http://localhost:2567';
+  (import.meta.env.VITE_COLYSEUS_URL as string | undefined) ??
+  (import.meta.env.DEV ? 'http://localhost:2567' : window.location.origin);
 
 interface OnlineStore {
   status: OnlineStatus;

@@ -219,7 +219,9 @@ async function connect(
   let joined: Room;
   try {
     client = new Client(url);
-    const trimmedName = name.trim().slice(0, 20) || 'Jogador';
+    // Nome já é obrigatório na UI; o slice aqui é só defesa. O servidor tem
+    // fallback próprio ("Jogador N") para casos de borda (restauração etc.).
+    const trimmedName = name.trim().slice(0, 20);
     joined =
       mode === 'create'
         ? await client.create(ROOM_NAME, { name: trimmedName })

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useOnlineStore } from '../store/onlineStore';
 
 // ---------------------------------------------------------------------------
@@ -34,16 +34,28 @@ export function OnlineSetupPanel() {
   const [name, setName] = useState(() => load(NAME_KEY));
   const [url, setUrl] = useState(() => load(URL_KEY));
   const [code, setCode] = useState('');
+  const [nameError, setNameError] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
   const busy = status === 'connecting';
 
+  // Nome obrigatório nos dois caminhos (criar OU entrar) — sem fallback
+  // silencioso: evita o usuário virar "Jogador" na mesa sem entender por quê.
+  const requireName = (): boolean => {
+    if (name.trim()) return true;
+    setNameError(true);
+    nameRef.current?.focus();
+    return false;
+  };
+
   const doCreate = () => {
+    if (busy || !requireName()) return;
     save(NAME_KEY, name);
     save(URL_KEY, url);
     void createRoom(name, url.trim() || undefined);
   };
 
   const doJoin = () => {
-    if (busy) return;
+    if (busy || !requireName()) return;
     save(NAME_KEY, name);
     save(URL_KEY, url);
     void joinRoom(code, name, url.trim() || undefined);
@@ -51,7 +63,9 @@ export function OnlineSetupPanel() {
 
   const inputStyle = {
     background: 'var(--paper)',
-    border: '2px solid var(--edge)',
+    borderWidth: 2,
+    borderStyle: 'solid',
+    borderColor: 'var(--edge)',
     color: 'var(--ink)',
   } as const;
 
@@ -59,14 +73,26 @@ export function OnlineSetupPanel() {
     <div className="space-y-4">
       <div>
         <label className="hud-label">Seu nome</label>
+        <div className="text-[11px] font-semibold" style={{ color: 'var(--ink-soft)' }}>
+          Usado ao criar <b>ou</b> entrar em uma sala
+        </div>
         <input
+          ref={nameRef}
           className="mt-1 w-full rounded-xl px-3 py-2 font-semibold outline-none"
-          style={inputStyle}
+          style={{ ...inputStyle, borderColor: nameError ? 'var(--red)' : 'var(--edge)' }}
           value={name}
           maxLength={20}
-          placeholder="Jogador"
-          onChange={(e) => setName(e.target.value)}
+          placeholder="Ex.: Ana"
+          onChange={(e) => {
+            setName(e.target.value);
+            if (nameError && e.target.value.trim()) setNameError(false);
+          }}
         />
+        {nameError && (
+          <div className="mt-1 text-xs font-extrabold" style={{ color: 'var(--red)' }}>
+            Digite seu nome para continuar
+          </div>
+        )}
       </div>
 
       <button

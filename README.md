@@ -99,9 +99,10 @@ WebSocket (`wss://`) passa pelo mesmo túnel automaticamente.
 > conta ([dashboard.ngrok.com](https://dashboard.ngrok.com/get-started/your-authtoken)):
 > `ngrok config add-authtoken <SEU_TOKEN>`
 >
-> Observações: a URL gratuita do plano free muda a cada sessão do ngrok (para fixar um
-> domínio, use `ngrok http --domain=<dominio> 2567` num plano com domínio reservado);
-> o servidor precisa continuar rodando enquanto a partida estiver em andamento.
+> Observações: na primeira visita cada jogador vê uma **página de aviso do ngrok** (típica
+> do plano free) — basta clicar em *Visit Site*; a URL gratuita muda a cada sessão do ngrok
+> (para fixar um domínio, use `ngrok http --domain=<dominio> 2567` num plano com domínio
+> reservado); o servidor precisa continuar rodando enquanto a partida estiver em andamento.
 
 ## 📁 Estrutura do projeto
 

@@ -1,12 +1,13 @@
 # 🏙️ Banco Imobiliário Web
 
 Jogo web 3D estilo Banco Imobiliário com **cidades brasileiras clássicas** (Av. Paulista,
-Copacabana, Ipanema, Leblon…), arte low-poly 100% original e marca própria.
-Jogável **offline** em hotseat (2–4 jogadores + bots com personalidades), com foco em
-desktop e mobile/tablet.
+Copacabana, Ipanema, Leblon…), arte low-poly 100% original e marca própria. Jogável
+**offline** em hotseat (2–4 jogadores + bots com personalidades) e **online** em salas
+privadas via Colyseus, com foco em desktop e mobile/tablet.
 
-> Status: **Fase 3 do roadmap** — engine de regras completo e testado, tabuleiro 3D,
-> core jogável com HUD, bots e animações. Multiplayer online é fase futura (Fase 6).
+> Status: **Fases 1–4 concluídas + multiplayer online** — engine de regras completo e
+> testado, tabuleiro 3D, core jogável com HUD, bots e animações, e **jogo online via
+> Colyseus** (salas privadas, bots e reconexão). Faltam cosméticos e replays com seed.
 
 ## ✨ Funcionalidades
 
@@ -25,8 +26,10 @@ desktop e mobile/tablet.
   na cor do dono, cenário central brasileiro
 - HUD 2D responsivo: painéis de jogadores, modais de compra/carta/título, portfólio,
   log da partida, tutorial de regras e configurações de qualidade gráfica
-- **Determinístico por seed**: a mesma seed reproduz a mesma partida (útil para
-  replays e, no futuro, servidor autoritativo)
+- **Determinístico por seed**: a mesma seed reproduz a mesma partida (base do servidor
+  autoritativo e, no futuro, de replays)
+- **Multiplayer online** via Colyseus: salas privadas com código de 5 letras, servidor
+  autoritativo, bots na mesa online, reconexão após queda e auto-play por tempo
 
 ## 🛠️ Stack
 
@@ -34,6 +37,7 @@ desktop e mobile/tablet.
 |---|---|
 | Engine | TypeScript puro (sem dependências), Vitest |
 | Apresentação | Vite 5, React 18, react-three-fiber/drei/postprocessing, Three.js, Zustand, Tailwind CSS |
+| Servidor online | Colyseus (`@colyseus/schema`, `@colyseus/ws-transport`), Express, `@colyseus/sdk` no cliente |
 | Testes | Vitest (regras, fuzz, bots, store, driver de turno, textos de evento) |
 | Monorepo | npm workspaces (`packages/*`, `apps/*`) |
 
@@ -45,8 +49,11 @@ Pré-requisito: **Node.js 18+** e npm.
 # instalar dependências (workspaces)
 npm install
 
-# desenvolvimento (abre o jogo em http://localhost:5173)
+# desenvolvimento — web (abre o jogo em http://localhost:5173)
 npm run dev
+
+# desenvolvimento — servidor online (Colyseus em ws://localhost:2567)
+npm run dev:server
 
 # build de produção
 npm run build
@@ -54,33 +61,44 @@ npm run build
 # pré-visualizar o build
 npm run preview -w @bi/web
 
-# todos os testes (engine + web)
+# todos os testes (engine + bots + web + servidor)
 npm test
 
 # modo watch dos testes
 npm run test:watch
 
-# verificação de tipos (engine + web)
+# verificação de tipos (todos os workspaces)
 npm run typecheck
 ```
+
+> **Para jogar online** rode `npm run dev` **e** `npm run dev:server` (em terminais
+> separados). O cliente conecta em `ws://localhost:2567` por padrão; a aba **🌐 Online**
+> da tela inicial permite criar/entrar em salas. O modo **🎮 Local** (hotseat + bots)
+> funciona só com o web.
 
 ## 📁 Estrutura do projeto
 
 ```
 banco-imobiliario-web/
 ├── apps/
-│   └── web/                  # @bi/web — camada de apresentação
-│       └── src/
-│           ├── scene/        # cena 3D: tabuleiro, peões, dados, cidade, céu
-│           ├── hud/          # HUD 2D: painéis, modais, textos de eventos
-│           ├── store/        # estado global (Zustand) + preferências de setup
-│           ├── bots/         # decisões dos bots (camada de UI)
-│           ├── hooks/        # driver de turno (motor de animações)
-│           └── audio/        # efeitos sonoros
+│   ├── web/                  # @bi/web — camada de apresentação
+│   │   └── src/
+│   │       ├── scene/        # cena 3D: tabuleiro, peões, dados, cidade, céu
+│   │       ├── hud/          # HUD 2D: painéis, modais, textos de eventos
+│   │       ├── store/        # estado global (Zustand) + store online
+│   │       ├── online/       # lobby online (tela de lobby e painel de setup)
+│   │       ├── bots/         # reexporta @bi/bots (decisões dos bots)
+│   │       ├── hooks/        # driver de turno (motor de animações)
+│   │       └── audio/        # efeitos sonoros
+│   └── server/               # @bi/server — servidor autoritativo (Colyseus)
+│       └── src/              # GameRoom, state (schema v5), sync, index
 ├── packages/
-│   └── engine/               # @bi/engine — regras puras e determinísticas
-│       ├── src/              # board, cards, game, rng, types, constants
-│       └── test/             # testes de regras, fuzz e RNG
+│   ├── engine/               # @bi/engine — regras puras e determinísticas
+│   │   ├── src/              # board, cards, game, rng, types, constants
+│   │   └── test/             # testes de regras, fuzz e RNG
+│   ├── protocol/             # @bi/protocol — mensagens e espelho de estado
+│   │                         # compartilhados entre cliente e servidor
+│   └── bots/                 # @bi/bots — decisões dos bots (local e online)
 ├── research/
 │   └── amanda-azevedo/       # repo de referência (Java) usado para alinhar
 │                             # valores do tabuleiro e cartas — fora do build
@@ -116,6 +134,24 @@ sequencial** (dados → pulo do peão → carta → dinheiro), com opção de pu
 - **Bots** decidem ações no turno (compra, construção, hipoteca, fiança) conforme a
   personalidade; o engine só replica o resultado
 
+### Servidor online (`apps/server` + `packages/protocol`)
+
+Multiplayer **autoritativo** com Colyseus — o servidor roda o `@bi/engine` e valida cada
+ação; o cliente só envia intenções e renderiza o estado sincronizado:
+
+- **`GameRoom`** — uma sala por partida, com código de 5 letras; gerencia lobby, início,
+  turno, bots, desconexões e reconexão
+- **`state.ts`** — schema **v5** (builder API) que espelha a partida; o cliente lê via
+  Reflection do `@colyseus/sdk` (não precisa das classes de schema)
+- **`sync.ts`** — `syncGameState` copia o estado do engine → schema; `syncOptions` espelha
+  as opções da sala (dinheiro inicial, tempo de turno, condição de vitória…)
+- **`packages/protocol`** — tipos compartilhados (`ClientMessage`/`ServerMessage`,
+  `RoomOptions`, `toGameState`) usados por cliente e servidor
+- **Ritmo** — bots jogam após ~650ms; jogador desconectado tem 15s de graça e depois é
+  jogado automaticamente; o turno tem temporizador (`turnSeconds`) e também joga sozinho
+  ao expirar, evitando partida travada
+- **Reconexão** — quem cai mantém o assento por 120s e retoma pela sessão salva
+
 ## 🎲 Regras (resumo)
 
 - 2 dados; **duplas** permitem jogar de novo; 3 duplas seguidas → cadeia
@@ -133,22 +169,24 @@ Detalhes completos em [`PLANO.md`](./PLANO.md) e no tutorial embutido no jogo
 ## 🧪 Testes
 
 ```bash
-npm test                      # engine + web
+npm test                      # engine + bots + web + server
 npm run test -w @bi/engine    # só engine (regras, fuzz, RNG, board)
-npm run test -w @bi/web       # só web (bots, store, driver, eventText)
+npm run test -w @bi/bots      # só bots (personalidades e decisões)
+npm run test -w @bi/web       # só web (store, driver de turno, eventText)
 ```
 
 A suíte inclui **testes de fuzz** (partidas inteiras geradas aleatoriamente,
-validando invariantes contábeis — dinheiro nunca some nem aparece do nada).
+validando invariantes contábeis — dinheiro nunca some nem aparece do nada). O workspace
+`@bi/server` ainda não tem testes próprios (o `vitest` roda vazio por ora).
 
 ## 🗺️ Roadmap
 
 1. ✅ **Engine + testes** — regras completas, determinísticas
 2. ✅ **Tabuleiro 3D** — board, casas, câmera, luz
 3. ✅ **Core jogável** — peões, dados, resolução de casas, HUD, modais, bots
-4. 🔜 **Polimento** — animações ricas, áudio, câmera cinematográfica
-5. 🔜 **Negociação + leilão + tutorial**
-6. 🔮 *(futuro)* **Online** (Colyseus), cosméticos, replays com seed
+4. ✅ **Polimento** — animações ricas, áudio, câmera cinematográfica
+5. 🔶 **Negociação + leilão + tutorial** — tutorial de regras e negociação simples (comprar de jogador) prontos; leilão ainda falta
+6. 🔶 **Online** — **jogo online via Colyseus pronto** (salas com código, bots, reconexão); cosméticos e replays com seed ficam para depois
 
 ## 📚 Referências e créditos
 

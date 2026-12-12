@@ -64,7 +64,7 @@
 3. **Core jogável** (peões, dados, resolução de casas, HUD, modais, bots simples)
 4. **Polimento** (animações ricas, áudio, câmera cinematográfica, qualidade gráfica)
 5. **Negociação + leilão + tutorial**
-6. *(Futuro)* Online com Colyseus, cosméticos, replays com seed
+6. **Online com Colyseus** — ✅ jogo online pronto (salas privadas com código, bots, reconexão); cosméticos e replays com seed pendentes
 
 ## Riscos e cuidados
 - **IP:** usar arte/nomes/marcas originais (ruas brasileiras são de domínio público; o layout/art da Estrela não).

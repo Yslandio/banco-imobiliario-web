@@ -198,7 +198,12 @@ function TileInfo() {
   );
 }
 
-function ManagePanel() {
+/**
+ * Ações de gestão do terreno tocado (vender casa/hotel, hipotecar, resgatar).
+ * Renderizam DENTRO da coluna de ações à direita (junto de construir/encerrar),
+ * em vez de um painel central solto — tudo num lugar só, com tamanho uniforme.
+ */
+function ManageActions() {
   const state = useGameStore((s) => s.state);
   const focusTile = useGameStore((s) => s.focusTile);
   const dispatch = useGameStore((s) => s.dispatch);
@@ -247,12 +252,10 @@ function ManagePanel() {
     tile.housePrice !== undefined ? Math.round(tile.housePrice * BUILDING_SELL_RATIO) : 0;
 
   return (
-    <div className="panel-game pointer-events-auto absolute bottom-24 left-1/2 flex max-w-[92vw] -translate-x-1/2 flex-wrap justify-center gap-2 p-2">
-      {/* Construir fica só na barra de ações (direita) — aqui só gestão do
-          terreno tocado (vender/hipotecar), para não duplicar o botão. */}
+    <>
       {level > 0 && (
         <button
-          className="btn-game btn-orange"
+          className="btn-game btn-orange pointer-events-auto"
           disabled={sellBlock !== null}
           title={
             sellBlock === null
@@ -267,16 +270,24 @@ function ManagePanel() {
         </button>
       )}
       {canMortgage && tile.price !== undefined && (
-        <button className="btn-game btn-orange" onClick={() => dispatch({ type: 'MORTGAGE', tileId: focusTile })}>
+        <button
+          className="btn-game btn-orange pointer-events-auto"
+          title={`Hipotecar ${tile.name} e receber $${Math.floor(tile.price / 2)} mil`}
+          onClick={() => dispatch({ type: 'MORTGAGE', tileId: focusTile })}
+        >
           🏦 Hipotecar (+${Math.floor(tile.price / 2)} mil)
         </button>
       )}
       {canUnmortgage && tile.price !== undefined && (
-        <button className="btn-game btn-sky" onClick={() => dispatch({ type: 'UNMORTGAGE', tileId: focusTile })}>
+        <button
+          className="btn-game btn-sky pointer-events-auto"
+          title={`Resgatar a hipoteca de ${tile.name} (-$${Math.ceil((tile.price / 2) * 1.2)} mil)`}
+          onClick={() => dispatch({ type: 'UNMORTGAGE', tileId: focusTile })}
+        >
           🔓 Resgatar (-${Math.ceil((tile.price / 2) * 1.2)} mil)
         </button>
       )}
-    </div>
+    </>
   );
 }
 
@@ -841,7 +852,6 @@ export function HUD() {
       </div>
 
       <TileInfo />
-      <ManagePanel />
       {buildOpen && !botTurn && isMyTurn && <BuildPanel onClose={() => setBuildOpen(false)} />}
 
       {/* ações contextuais (online: só na sua vez) */}
@@ -857,7 +867,8 @@ export function HUD() {
         </div>
       )}
       {!gameOver && !botTurn && isMyTurn && (
-        <div className="pointer-events-none absolute bottom-4 right-3 flex flex-col items-end gap-2">
+        <div className="act-col pointer-events-none absolute bottom-4 right-3">
+          <ManageActions />
           {stage === 'roll' && inJail && !busy && (
             <>
               <button className="btn-game btn-orange pointer-events-auto" onClick={() => dispatch({ type: 'PAY_JAIL_FINE' })}>

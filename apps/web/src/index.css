@@ -85,6 +85,17 @@ canvas {
   box-shadow: 0 1px 0 rgba(0,0,0,.3);
 }
 
+/* Coluna de ações do turno (canto inferior direito): gestao (vender/
+   hipotecar) + construir + encerrar/rolar, tudo com a MESMA largura e
+   tamanho — a pilha fica uniforme e organizada em vez de botão gigante
+   solto no meio da tela. */
+.act-col {
+  @apply flex w-52 flex-col items-stretch gap-2 sm:w-56;
+}
+.act-col .btn-game {
+  @apply px-4 py-2.5 text-sm font-extrabold leading-tight;
+}
+
 /* Rótulos em caixa alta do HUD */
 .hud-label {
   font-size: 0.65rem;

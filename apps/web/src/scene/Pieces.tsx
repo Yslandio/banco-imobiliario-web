@@ -8,23 +8,42 @@ import { playerTagTexture } from './textures';
 
 // ---------------------------------------------------------------------------
 // Peões chibi: base + corpo + cabeça grande, com placar flutuante.
-// Os pulos são sincronizados com a fila de eventos (lastMove): o peão salta
-// casa a casa quando o evento player_moved sai da fila. Mudanças de posição
-// sem evento de movimento (cadeia, cartões) são teleports instantâneos.
+// Os pulos são sincronizados com a fila de eventos (lastMove): um
+// player_moved vira uma CADEIA de pulos casa a casa pelo caminho do loop
+// (dado/cartão andam para a frente); teleports (cadeia, voltar ao início)
+// ficam como salto único. Mudanças de posição sem evento (fora da fila)
+// são teleports instantâneos.
 // ---------------------------------------------------------------------------
 
 const HOP_DURATION = 0.45;
+/** Caminhos com até N casas são animadas como caminhada casa a casa. */
+const MAX_WALK = 12;
 // Topo da laje da casa (slab 0.12 + face impressa 0.125): o peão assenta sobre
 // a face impressa em vez de afundar no tabuleiro.
 const PAWN_BASE_Y = 0.13;
 
 interface HopAnim {
+  /** Alvos restantes da caminhada (shift() a cada pouso); vazio = fim. */
+  pts: [number, number][];
   fromX: number;
   fromZ: number;
-  toX: number;
-  toZ: number;
   start: number;
+  /** Duração de UM pulo (encurta quando a caminhada tem muitas casas). */
+  dur: number;
   active: boolean;
+}
+
+/**
+ * Casas percorridas num movimento para a frente no loop (tabuleiro linear de
+ * 40). Passos além de MAX_WALK (ou zero) indicam teleport (cadeia, cartas
+ * especiais): a animação fica como salto único para o destino.
+ */
+function walkPath(from: number, to: number): number[] {
+  const steps = (to - from + 40) % 40;
+  if (steps === 0 || steps > MAX_WALK) return [to];
+  const path: number[] = [];
+  for (let i = 1; i <= steps; i++) path.push((from + i) % 40);
+  return path;
 }
 
 function Pawn({ player, index, tagRank }: { player: Player; index: number; tagRank: number }) {
@@ -43,7 +62,7 @@ function Pawn({ player, index, tagRank }: { player: Player; index: number; tagRa
     s.queue.some((ev) => ev.type === 'player_moved' && ev.playerId === player.id),
   );
   const lastMove = useGameStore((s) => s.lastMove);
-  const anim = useRef<HopAnim>({ fromX: 0, fromZ: 0, toX: 0, toZ: 0, start: 0, active: false });
+  const anim = useRef<HopAnim>({ pts: [], fromX: 0, fromZ: 0, start: 0, dur: HOP_DURATION, active: false });
 
   // Enquanto há movimento pendente, o peão fica na posição exibida (não na final).
   const slotPos = pendingMove ? displayPos : player.position;
@@ -55,13 +74,18 @@ function Pawn({ player, index, tagRank }: { player: Player; index: number; tagRa
       seenSeq.current = lastMove.seq;
       setDisplayPos(lastMove.to);
       const g = group.current;
+      // Caminho casa a casa (ou salto único, se for teleport).
+      const pts = walkPath(lastMove.from, lastMove.to).map((tid) => pieceSlot(tid, index));
       const [hx, hz] = pieceSlot(lastMove.to, index);
+      const n = pts.length;
+      // Muitas casas: pulos um pouco mais rápidos para a viagem não arrastar.
+      const dur = n <= 1 ? HOP_DURATION : Math.min(0.34, Math.max(0.14, 1.6 / n));
       anim.current = {
+        pts,
         fromX: g ? g.position.x : hx,
         fromZ: g ? g.position.z : hz,
-        toX: hx,
-        toZ: hz,
         start: performance.now() / 1000,
+        dur,
         active: true,
       };
       return;
@@ -84,21 +108,32 @@ function Pawn({ player, index, tagRank }: { player: Player; index: number; tagRa
     const a = anim.current;
 
     if (a.active) {
-      const t = Math.min(1, (performance.now() / 1000 - a.start) / HOP_DURATION);
+      const t = Math.min(1, (performance.now() / 1000 - a.start) / a.dur);
       const e = t * t * (3 - 2 * t); // smoothstep
-      g.position.x = a.fromX + (a.toX - a.fromX) * e;
-      g.position.z = a.fromZ + (a.toZ - a.fromZ) * e;
-      const dist = Math.hypot(a.toX - a.fromX, a.toZ - a.fromZ);
-      g.position.y = PAWN_BASE_Y + Math.sin(Math.PI * t) * (0.35 + dist * 0.06);
+      const [hx, hz] = a.pts[0]!;
+      g.position.x = a.fromX + (hx - a.fromX) * e;
+      g.position.z = a.fromZ + (hz - a.fromZ) * e;
+      const dist = Math.hypot(hx - a.fromX, hz - a.fromZ);
+      g.position.y = PAWN_BASE_Y + Math.sin(Math.PI * t) * (0.3 + dist * 0.1);
       // squash & stretch: estica na subida, achata na aterrissagem
       const sy = 1 + 0.26 * Math.sin(t * Math.PI * 2);
       const sxz = 1 - 0.5 * (sy - 1);
       if (body.current) body.current.scale.set(sxz, sy, sxz);
       // encara a direção do movimento
       if (dist > 0.01) {
-        g.rotation.y = Math.atan2(a.toX - a.fromX, a.toZ - a.fromZ);
+        g.rotation.y = Math.atan2(hx - a.fromX, hz - a.fromZ);
       }
-      if (t >= 1) a.active = false;
+      if (t >= 1) {
+        // pouso: encadeia o próximo pulo da caminhada (ou termina)
+        a.fromX = hx;
+        a.fromZ = hz;
+        a.pts.shift();
+        a.start = performance.now() / 1000;
+        if (a.pts.length === 0) {
+          a.active = false;
+          if (body.current) body.current.scale.set(1, 1, 1);
+        }
+      }
     } else {
       g.position.x = tx;
       g.position.z = tz;

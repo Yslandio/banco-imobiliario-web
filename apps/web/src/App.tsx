@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { BotPersonality, PlayerSetup } from '@bi/engine';
 import { BoardScene } from './scene/BoardScene';
 import { HUD } from './hud/HUD';
@@ -6,7 +6,10 @@ import { RulesModal } from './hud/RulesModal';
 import { SettingsModal } from './hud/SettingsModal';
 import { useTurnDriver } from './hooks/useTurnDriver';
 import { PIECE_COLORS, useGameStore } from './store/gameStore';
+import { useOnlineStore } from './store/onlineStore';
 import { matchSummary, useSetupPrefs } from './store/setupPrefs';
+import { LobbyScreen } from './online/LobbyScreen';
+import { OnlineSetupPanel } from './online/OnlineSetupPanel';
 
 // ---------------------------------------------------------------------------
 // App: tela de configuração (hotseat + bots) + cena 3D + HUD.
@@ -35,6 +38,7 @@ function SetupScreen() {
   const prefs = useSetupPrefs();
   const [rulesOpen, setRulesOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mode, setMode] = useState<'local' | 'online'>('local');
 
   const start = () => {
     const setup: PlayerSetup[] = Array.from({ length: count }, (_, i) => ({
@@ -67,6 +71,35 @@ function SetupScreen() {
           Cidades do Brasil
         </p>
 
+        {/* Seletor de modo: local (hotseat/bots) ou online (Colyseus) */}
+        <div className="mb-4 flex gap-2">
+          {(
+            [
+              { id: 'local', label: '🎮 Local' },
+              { id: 'online', label: '🌐 Online' },
+            ] as const
+          ).map((m) => (
+            <button
+              key={m.id}
+              className="flex-1 rounded-xl py-2 font-extrabold transition"
+              style={
+                mode === m.id
+                  ? {
+                      background: 'var(--emerald)',
+                      color: 'white',
+                      boxShadow: '0 3px 0 var(--emerald-dark)',
+                    }
+                  : { background: 'var(--paper-dark)', color: 'var(--ink-soft)' }
+              }
+              onClick={() => setMode(m.id)}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
+        {mode === 'local' ? (
+          <>
         <div className="mb-4">
           <label className="hud-label">Jogadores</label>
           <div className="mt-1 flex gap-2">
@@ -218,6 +251,10 @@ function SetupScreen() {
             ⚙️ Configurações
           </button>
         </div>
+          </>
+        ) : (
+          <OnlineSetupPanel />
+        )}
 
       </div>
 
@@ -231,10 +268,21 @@ function SetupScreen() {
 
 export default function App() {
   const hasGame = useGameStore((s) => s.state !== null);
+  const onlineStatus = useOnlineStore((s) => s.status);
+  const hasMirror = useOnlineStore((s) => s.mirror !== null);
+  const tryRestore = useOnlineStore((s) => s.tryRestore);
   useTurnDriver();
+
+  // Reconexão automática: restaura a sessão salva ao abrir o app.
+  useEffect(() => {
+    void tryRestore();
+  }, [tryRestore]);
+
   return (
     <div className="relative h-full w-full">
-      {hasGame ? (
+      {onlineStatus === 'lobby' && hasMirror ? (
+        <LobbyScreen />
+      ) : hasGame ? (
         <>
           <BoardScene />
           <HUD />

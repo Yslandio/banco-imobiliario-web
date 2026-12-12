@@ -1,0 +1,20 @@
+{
+  "name": "@bi/protocol",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Tipos compartilhados do protocolo de rede (client <-> servidor)",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@bi/engine": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}

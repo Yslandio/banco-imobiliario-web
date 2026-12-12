@@ -54,7 +54,7 @@ export interface CardPopup {
   amount?: number;
 }
 
-interface GameStore {
+export interface GameStore {
   state: GameState | null;
   /** Últimos eventos já "apresentados" (log da UI). */
   log: GameEvent[];
@@ -85,10 +85,20 @@ interface GameStore {
   matchSeconds: number;
   /** Segundos restantes da partida (null = sem limite). */
   matchTimeLeft: number | null;
+  /**
+   * Modo online: o servidor Colyseus é autoritativo — dispatch() não aplica
+   * localmente, apenas encaminha a ação (sendActionOverride). Definido pelo
+   * onlineStore ao entrar/sair de uma sala.
+   */
+  onlineMode: boolean;
+  /** Encaminhador de ações no modo online (registrado pelo onlineStore). */
+  sendActionOverride: ((action: GameAction) => void) | null;
 
   newGame(setup: PlayerSetup[], seed?: number, opts?: { matchSeconds?: number; turnSeconds?: number; victoryModes?: VictoryMode[]; startingCash?: number }): void;
   /** Sai da partida atual e volta para a tela de configuração. */
   exitGame(): void;
+  /** Marca/sai do modo online (limpa o encaminhador ao desligar). */
+  setOnlineMode(v: boolean, send?: (action: GameAction) => void): void;
   dispatch(action: GameAction): boolean;
   /** Apresenta o próximo evento da fila (chamado pelo driver de turnos). */
   stepQueue(): void;
@@ -250,6 +260,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   timeLeft: null,
   matchSeconds: 0,
   matchTimeLeft: null,
+  onlineMode: false,
+  sendActionOverride: null,
 
   newGame(setup, seed, opts) {
     const state = createGame(setup, {
@@ -299,8 +311,23 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
   },
 
+  setOnlineMode(v, send) {
+    set({ onlineMode: v, sendActionOverride: v ? (send ?? null) : null });
+  },
+
   dispatch(action) {
-    const { state } = get();
+    const s = get();
+    // Modo online: o servidor aplica e devolve o estado/eventos — aqui só
+    // encaminhamos a ação (erros chegam via mensagem 'error' → toast).
+    if (s.onlineMode) {
+      if (s.sendActionOverride) {
+        s.sendActionOverride(action);
+        return true;
+      }
+      set({ toast: 'Sem conexão com a sala.' });
+      return false;
+    }
+    const { state } = s;
     if (!state) return false;
     try {
       const result = applyAction(state, action);
@@ -329,8 +356,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     applyEventFx(patch, ev, dice);
     // Novo turno começado ou rolagem (duplicado dá rolagem extra) → o
-    // temporizador do turno recomeça do zero (se ativo).
+    // temporizador do turno recomeça do zero (se ativo). No modo online o
+    // tempo vem do servidor (mirror.turnTimeLeft), não é resetado aqui.
     if (
+      !get().onlineMode &&
       get().turnSeconds > 0 &&
       (ev.type === 'turn_started' || ev.type === 'dice_rolled')
     ) {
@@ -363,8 +392,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     };
     if (focus !== undefined) patch.focusTile = focus;
     // Se a fila continha um início de turno ou uma rolagem, o temporizador
-    // recomeça do zero.
+    // recomeça do zero (no modo online o tempo vem do servidor).
     if (
+      !get().onlineMode &&
       get().turnSeconds > 0 &&
       queue.some((ev) => ev.type === 'turn_started' || ev.type === 'dice_rolled')
     ) {

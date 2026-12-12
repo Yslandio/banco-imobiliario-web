@@ -9,6 +9,7 @@ import {
 } from '@bi/engine';
 import { GROUP_COLORS } from '../scene/layout';
 import { currentPlayer, useGameStore } from '../store/gameStore';
+import { useOnlineStore } from '../store/onlineStore';
 import { RulesModal } from './RulesModal';
 import { VICTORY_INFO, eventText, matchDurationLabel } from './eventText';
 
@@ -699,7 +700,12 @@ export function HUD() {
             }
             onClick={() => {
               if (confirmExit) {
-                useGameStore.getState().exitGame();
+                if (useGameStore.getState().onlineMode) {
+                  // Modo online: sai da sala (libera o assento no servidor).
+                  useOnlineStore.getState().leaveRoom();
+                } else {
+                  useGameStore.getState().exitGame();
+                }
               } else {
                 setConfirmExit(true);
               }

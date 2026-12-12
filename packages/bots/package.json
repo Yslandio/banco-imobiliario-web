@@ -1,0 +1,22 @@
+{
+  "name": "@bi/bots",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Decisões dos bots (compartilhado entre client e servidor autoritativo)",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@bi/engine": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.9"
+  }
+}

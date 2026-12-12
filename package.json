@@ -9,9 +9,10 @@
   ],
   "scripts": {
     "dev": "npm run dev -w @bi/web",
+    "dev:server": "npm run dev -w @bi/server",
     "build": "npm run build -w @bi/web",
-    "test": "npm run test -w @bi/engine && npm run test -w @bi/web",
+    "test": "npm run test -w @bi/engine && npm run test -w @bi/bots && npm run test -w @bi/web && npm run test -w @bi/server",
     "test:watch": "npm run test:watch -w @bi/engine && npm run test:watch -w @bi/web",
-    "typecheck": "npm run typecheck -w @bi/engine && npm run typecheck -w @bi/web"
+    "typecheck": "npm run typecheck -w @bi/engine && npm run typecheck -w @bi/bots && npm run typecheck -w @bi/protocol && npm run typecheck -w @bi/server && npm run typecheck -w @bi/web"
   }
 }

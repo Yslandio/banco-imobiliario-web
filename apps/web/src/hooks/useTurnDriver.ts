@@ -20,12 +20,14 @@ export function useTurnDriver(): void {
   const queueLen = useGameStore((s) => s.queue.length);
   const rolling = useGameStore((s) => s.dice.rolling);
   const skip = useGameStore((s) => s.skipAnimations);
+  const online = useGameStore((s) => s.onlineMode);
 
   // Jogadores: dependem de state (id do atual pode mudar dentro do mesmo turno).
   useEffect(() => {
     if (!state || state.phase !== 'playing') return;
 
-    // 1) Fila de eventos pendente.
+    // 1) Fila de eventos pendente (também no modo online — os eventos vêm do
+    //    servidor, mas a apresentação é a mesma).
     if (queueLen > 0) {
       if (skip) {
         useGameStore.getState().flushQueue();
@@ -41,6 +43,10 @@ export function useTurnDriver(): void {
       }
       return; // aguardando animação dos dados
     }
+
+    // No modo online o servidor é autoritativo: bots, falências e temporizadores
+    // são conduzidos pelo servidor — o client só apresenta.
+    if (online) return;
 
     // 2) Fila vazia: se o jogador atual faliu no meio do próprio turno,
     // encerra o turno automaticamente — sem isso o jogo trava (o loop de
@@ -65,7 +71,7 @@ export function useTurnDriver(): void {
       if (action) st.dispatch(action);
     }, BOT_DELAY);
     return () => clearTimeout(t);
-  }, [state, queueLen, rolling, skip]);
+  }, [state, queueLen, rolling, skip, online]);
 
   // Segurança: se "pular" estiver ligado e a fila encher, limpa na hora.
   useEffect(() => {
@@ -78,9 +84,10 @@ export function useTurnDriver(): void {
   // turnos com duplicados não fiquem sem tempo para as jogadas extras.
   // Últimos 5 segundos: bipe de alerta. Ao zerar, um bot joga o turno pelo
   // humano (personalidade dele), com fallback de ação segura por fase.
+  // No modo online o tempo é do servidor (mirror.turnTimeLeft) — nem tica aqui.
   const turnSeconds = useGameStore((s) => s.turnSeconds);
   useEffect(() => {
-    if (turnSeconds <= 0) return;
+    if (turnSeconds <= 0 || online) return;
     const t = setInterval(() => {
       const st = useGameStore.getState();
       if (!st.state || st.state.phase !== 'playing') return;
@@ -104,13 +111,14 @@ export function useTurnDriver(): void {
       st.dispatch(action);
     }, 1000);
     return () => clearInterval(t);
-  }, [turnSeconds]);
+  }, [turnSeconds, online]);
 
   // Relógio da partida (opcional): tica em tempo real (mesmo nos turnos de
   // bot). Ao zerar, despacha MATCH_TIMEOUT — a maior fortuna vence.
+  // No modo online o relógio vem do servidor (mirror.matchTimeLeft).
   const matchSeconds = useGameStore((s) => s.matchSeconds);
   useEffect(() => {
-    if (matchSeconds <= 0) return;
+    if (matchSeconds <= 0 || online) return;
     const t = setInterval(() => {
       const st = useGameStore.getState();
       if (!st.state || st.state.phase !== 'playing') return;
@@ -123,5 +131,5 @@ export function useTurnDriver(): void {
       st.dispatch({ type: 'MATCH_TIMEOUT' });
     }, 1000);
     return () => clearInterval(t);
-  }, [matchSeconds]);
+  }, [matchSeconds, online]);
 }

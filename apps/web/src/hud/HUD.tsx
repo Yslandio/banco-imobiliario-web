@@ -38,7 +38,7 @@ function RentAlert() {
   const receiver = rentAlert.toId !== null ? state.players[rentAlert.toId] : null;
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-20 flex justify-center sm:top-24">
+    <div className="pointer-events-none absolute inset-x-0 top-32 flex justify-center sm:top-24">
       <div
         key={rentAlert.seq}
         className="rent-alert pointer-events-auto flex items-center gap-3 rounded-2xl px-5 py-3 shadow-2xl"
@@ -121,7 +121,7 @@ function CardPopup() {
   const playerName = state.players[cardPopup.playerId]?.name;
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-20 z-20 flex justify-center sm:top-24">
+    <div className="pointer-events-none absolute inset-x-0 top-32 z-20 flex justify-center sm:top-24">
       <div
         key={cardPopup.seq}
         className="card-pop panel-game pointer-events-auto w-[min(92vw,26rem)] p-4 text-center"
@@ -171,7 +171,7 @@ function TileInfo() {
 
   return (
     <div
-      className="panel-game pointer-events-auto absolute left-3 right-3 top-16 p-3 text-sm sm:left-auto sm:right-3 sm:top-20 sm:w-60"
+      className="panel-game pointer-events-auto absolute left-2 right-2 top-32 p-3 text-sm sm:left-auto sm:right-3 sm:top-20 sm:w-60"
       style={{ color: 'var(--ink)' }}
     >
       <div className="flex items-center justify-between">
@@ -198,7 +198,7 @@ function TileInfo() {
   );
 }
 
-function ManagePanel({ onBuild }: { onBuild: () => void }) {
+function ManagePanel() {
   const state = useGameStore((s) => s.state);
   const focusTile = useGameStore((s) => s.focusTile);
   const dispatch = useGameStore((s) => s.dispatch);
@@ -223,7 +223,6 @@ function ManagePanel({ onBuild }: { onBuild: () => void }) {
   const level = state.buildings[focusTile] ?? 0;
   const mortgaged = state.mortgages[focusTile] ?? false;
   const isStreet = tile.type === 'street';
-  const canBuild = isStreet && level < 5 && !mortgaged && state.bank.houses > 0 && tile.housePrice !== undefined;
   const canMortgage = !mortgaged && level === 0;
   const canUnmortgage = mortgaged;
 
@@ -249,11 +248,8 @@ function ManagePanel({ onBuild }: { onBuild: () => void }) {
 
   return (
     <div className="panel-game pointer-events-auto absolute bottom-24 left-1/2 flex max-w-[92vw] -translate-x-1/2 flex-wrap justify-center gap-2 p-2">
-      {canBuild && (
-        <button className="btn-game btn-green" onClick={onBuild}>
-          🏗️ Construir (${tile.housePrice} mil)
-        </button>
-      )}
+      {/* Construir fica só na barra de ações (direita) — aqui só gestão do
+          terreno tocado (vender/hipotecar), para não duplicar o botão. */}
       {level > 0 && (
         <button
           className="btn-game btn-orange"
@@ -637,8 +633,10 @@ export function HUD() {
 
   return (
     <>
-      {/* topo: rodada + jogador da vez + dados */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-3">
+      {/* topo: rodada + jogador da vez + dados.
+          Celular: painéis empilhados em largura total (lado a lado apertava
+          e quebrava o dado em várias linhas). */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 p-2 sm:flex-row sm:items-start sm:justify-between sm:p-3">
         <div className="panel-game pointer-events-auto px-4 py-2">
           <div className="hud-label">
             Rodada {state.turn.round}
@@ -691,8 +689,11 @@ export function HUD() {
           </div>
         </div>
 
-        <div className="panel-game pointer-events-auto flex items-center gap-1.5 px-3 py-2 sm:gap-2 sm:px-4" style={{ color: 'var(--ink)' }}>
-          <div className="text-lg font-black tabular-nums sm:text-2xl">
+        <div
+          className="panel-game pointer-events-auto flex items-center gap-1.5 px-3 py-2 sm:gap-2 sm:px-4"
+          style={{ color: 'var(--ink)' }}
+        >
+          <div className="whitespace-nowrap text-base font-black tabular-nums sm:text-2xl">
             {dice.rollId > 0 ? `🎲 ${dice.values[0]} + ${dice.values[1]} = ${dice.values[0] + dice.values[1]}` : '🎲 —'}
           </div>
           {turnSeconds > 0 && !botTurn && timeLeft !== null && (
@@ -705,7 +706,7 @@ export function HUD() {
             </div>
           )}
           <button
-            className="chip-btn"
+            className="chip-btn ml-auto"
             style={{ background: 'var(--paper-dark)', color: 'var(--ink-soft)' }}
             onClick={() => setRulesOpen(true)}
             title="Ver regras"
@@ -797,31 +798,50 @@ export function HUD() {
         </div>
       </div>
 
-      {/* log de eventos (celular: começa escondido, expande pelo chip 📜) */}
-      <div className="pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-2">
+      {/* log de eventos — desktop: sempre visível no canto inferior esquerdo;
+          celular: começa escondido, o chip 📜 abre como folha em largura
+          total (sobre as ações) com rolagem e ✕ para fechar */}
+      <div className="pointer-events-none absolute inset-x-2 bottom-2 z-40 flex flex-col items-start gap-2 sm:inset-x-auto sm:bottom-3 sm:left-3">
         <div
-          className={`panel-game max-h-36 w-72 max-w-[85vw] overflow-y-auto p-2 text-xs ${logOpen ? '' : 'hidden sm:block'}`}
+          className={`panel-game pointer-events-auto p-2 text-xs sm:w-72 sm:max-h-36 ${
+            logOpen ? 'max-h-[45vh] overflow-y-auto' : 'hidden sm:block'
+          }`}
           style={{ color: 'var(--ink-soft)' }}
         >
+          {logOpen && (
+            <div className="flex items-center justify-between pb-1 sm:hidden">
+              <span className="hud-label">Histórico de jogadas</span>
+              <button
+                className="rounded-lg px-1.5 text-sm font-bold"
+                style={{ color: 'var(--ink-soft)' }}
+                onClick={() => setLogOpen(false)}
+                aria-label="Fechar histórico"
+              >
+                ✕
+              </button>
+            </div>
+          )}
           {log.slice(-6).map((ev, i) => (
             <div key={`${log.length}-${i}`} className="truncate py-0.5">
               {eventText(ev)}
             </div>
           ))}
         </div>
-        <button
-          className="chip-btn pointer-events-auto sm:hidden"
-          style={{ background: 'var(--paper-dark)', color: 'var(--ink-soft)' }}
-          onClick={() => setLogOpen((v) => !v)}
-          title={logOpen ? 'Esconder histórico' : 'Ver histórico de jogadas'}
-          aria-label={logOpen ? 'Esconder histórico' : 'Ver histórico de jogadas'}
-        >
-          {logOpen ? '✕' : '📜'}
-        </button>
+        {!logOpen && (
+          <button
+            className="chip-btn pointer-events-auto sm:hidden"
+            style={{ background: 'var(--paper-dark)', color: 'var(--ink-soft)' }}
+            onClick={() => setLogOpen(true)}
+            title="Ver histórico de jogadas"
+            aria-label="Ver histórico de jogadas"
+          >
+            📜
+          </button>
+        )}
       </div>
 
       <TileInfo />
-      <ManagePanel onBuild={() => setBuildOpen(true)} />
+      <ManagePanel />
       {buildOpen && !botTurn && isMyTurn && <BuildPanel onClose={() => setBuildOpen(false)} />}
 
       {/* ações contextuais (online: só na sua vez) */}

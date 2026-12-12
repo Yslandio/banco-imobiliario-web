@@ -28,7 +28,18 @@ async function main(): Promise<void> {
         res.json({ ok: true, game: 'banco-imobiliario' });
       });
       // Cliente web (build) como estático — UI e servidor na mesma porta.
-      app.use(express.static(WEB_DIST));
+      // index.html sempre revalidado: um celular com cache antigo continuaria
+      // carregando o bundle velho (ex.: botões que já foram removidos).
+      // Os assets têm hash no nome, então cache longo neles é seguro.
+      app.use(
+        express.static(WEB_DIST, {
+          setHeaders: (res, filePath) => {
+            if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+            else if (filePath.includes('/assets/'))
+              res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          },
+        }),
+      );
       // Fallback de SPA: GET sem arquivo correspondente volta ao index.html.
       app.use((req, res, next) => {
         if (req.method !== 'GET') return next();

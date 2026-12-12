@@ -50,7 +50,11 @@ function CameraRig() {
 
   // enquadramento inicial uma única vez, sempre sobre o centro do tabuleiro
   useEffect(() => {
-    camera.position.set(...CAM_START);
+    // Celular (retrato): a largura é curta e o tabuleiro inteiro não cabe a
+    // 21 unidades de distância — começa um pouco mais afastado.
+    const aspect = (camera as THREE.PerspectiveCamera).aspect;
+    const scale = aspect < 0.9 ? 1.45 : 1;
+    camera.position.set(CAM_START[0] * scale, CAM_START[1] * scale, CAM_START[2] * scale);
     camera.lookAt(0, 0, 0);
     if (controls.current) {
       controls.current.target.set(0, 0, 0);
@@ -64,7 +68,9 @@ function CameraRig() {
       enableDamping
       dampingFactor={0.08}
       minDistance={6}
-      maxDistance={26}
+      // Retrato em celular precisa de ~40+ para o tabuleiro inteiro caber na
+      // largura; no PC o scroll já alcança tudo antes disso.
+      maxDistance={44}
       minPolarAngle={0.15}
       maxPolarAngle={1.25}
       enablePan={false}
@@ -103,12 +109,13 @@ export function BoardScene() {
     <Canvas
       shadows={quality === 'high'}
       dpr={quality === 'high' ? [1, 2] : 1}
-      camera={{ position: CAM_START, fov: 42, near: 0.1, far: 100 }}
+      camera={{ position: CAM_START, fov: 42, near: 0.1, far: 200 }}
       onPointerMissed={() => setFocus(null)}
       gl={{ antialias: true }}
     >
       <color attach="background" args={[BG]} />
-      <fog attach="fog" args={[BG, 34, 60]} />
+      {/* névoa só para longe: o zoom máximo (44) precisa manter o tabuleiro nítido */}
+      <fog attach="fog" args={[BG, 48, 110]} />
       <Lights quality={quality} />
       <Board />
       <Pieces />

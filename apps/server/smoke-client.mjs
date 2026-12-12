@@ -53,8 +53,8 @@ check(room1.state.players.length === 2, 'lobby: 2 jogadores após bot');
 check(room1.state.players[1].isBot === true, 'segundo jogador é bot');
 check(room1.state.players[1].personality === 'agressivo', 'personalidade do bot sincronizada');
 
-// --- Opções ---
-room1.send('update_options', { turnSeconds: 30, matchSeconds: 0 });
+// --- Opções (formato canônico do protocolo: { options: {...} }) ---
+room1.send('update_options', { options: { turnSeconds: 30, matchSeconds: 0 } });
 await sleep(200);
 check(room1.state.turnSeconds === 30, 'turnSeconds sincronizado = 30');
 

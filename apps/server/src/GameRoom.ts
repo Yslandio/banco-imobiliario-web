@@ -191,9 +191,15 @@ export class GameRoom extends Room<{ state: GameRoomStateType }> {
       case 'action':
         this.handleAction(client, message as { action?: GameAction });
         break;
-      case 'update_options':
-        this.handleUpdateOptions(client, (message ?? {}) as Partial<RoomOptions>);
+      case 'update_options': {
+        // Protocolo canônico: { options: Partial<RoomOptions> }. Também aceita
+        // o objeto de opções direto (formato usado pelo smoke test).
+        const msg = (message ?? {}) as Partial<RoomOptions> & {
+          options?: Partial<RoomOptions>;
+        };
+        this.handleUpdateOptions(client, msg.options ?? msg);
         break;
+      }
       case 'add_bot':
         this.handleAddBot(client, (message ?? {}) as { personality?: BotPersonality });
         break;
